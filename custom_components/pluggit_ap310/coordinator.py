@@ -1,0 +1,171 @@
+"""Modbus-TCP-Coordinator für Pluggit Avent AP310."""
+import asyncio
+from datetime import timedelta
+import logging
+import struct
+from typing import Any
+
+from pymodbus.client import AsyncModbusTcpClient
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .const import (
+    DOMAIN,
+    REG_ACTIVE_ALARM,
+    REG_BL_STATE,
+    REG_BYPASS_STATE,
+    REG_BYPASS_TIMEOUT,
+    REG_BYPASS_TMAX,
+    REG_BYPASS_TMIN,
+    REG_FAN1_RPM,
+    REG_FAN2_RPM,
+    REG_FILTER_DEFAULT,
+    REG_FILTER_REMAIN,
+    REG_FW_VERSION,
+    REG_HAC_CO2,
+    REG_HAL_LEFT,
+    REG_HAL_RIGHT,
+    REG_PREHEATER,
+    REG_RH_SENSOR,
+    REG_RH_SETPOINT,
+    REG_SERIAL_HIGH,
+    REG_SERIAL_LOW,
+    REG_SPEED_LEVEL,
+    REG_SYSTEM_ID,
+    REG_TEMP_T1,
+    REG_TEMP_T2,
+    REG_TEMP_T3,
+    REG_TEMP_T4,
+    REG_TEMP_T5,
+    REG_VOC_SENSOR,
+    REG_WEEK_PROGRAM,
+    REG_WORK_TIME,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _decode_uint32(regs: list[int]) -> int:
+    """Dekodiert 2x 16-Bit-Register (Low-Word zuerst) zu UINT32."""
+    return (regs[1] << 16) | regs[0]
+
+
+def _decode_float32_cdab(regs: list[int]) -> float:
+    """Dekodiert 2x 16-Bit-Register im Pluggit CDAB-Format zu Float32."""
+    raw = struct.pack("<HH", regs[0], regs[1])
+    return round(struct.unpack("<f", raw)[0], 2)
+
+
+class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Verwaltet die Modbus-Kommunikation mit der Pluggit AP310."""
+
+    def __init__(self, hass: HomeAssistant, host: str, port: int, scan_interval: int) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_{host}",
+            update_interval=timedelta(seconds=scan_interval),
+        )
+        self.host = host
+        self.port = port
+        self._client = AsyncModbusTcpClient(host=host, port=port, timeout=4)
+        self._lock = asyncio.Lock()
+
+    async def async_close(self) -> None:
+        """Schließt den Modbus-Socket."""
+        self._client.close()
+
+    async def _read_u32(self, address: int) -> int:
+        res = await self._client.read_holding_registers(address, count=2)
+        if res.isError():
+            raise UpdateFailed(f"Lesefehler an Register {address}")
+        return _decode_uint32(res.registers)
+
+    async def _read_f32(self, address: int) -> float:
+        res = await self._client.read_holding_registers(address, count=2)
+        if res.isError():
+            raise UpdateFailed(f"Float-Lesefehler an Register {address}")
+        return _decode_float32_cdab(res.registers)
+
+    async def async_write_u32(self, address: int, value: int) -> None:
+        """Schreibt einen 32-Bit-Wert per FC 0x10 (Write Multiple Registers)."""
+        low = value & 0xFFFF
+        high = (value >> 16) & 0xFFFF
+        async with self._lock:
+            if not self._client.connected:
+                await self._client.connect()
+            res = await self._client.write_registers(address, [low, high])
+            if res.isError():
+                raise UpdateFailed(f"Schreibfehler an Register {address} (Wert {value})")
+        await self.async_request_refresh()
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        """Liest alle relevanten Register der AP310 aus."""
+        async with self._lock:
+            try:
+                if not self._client.connected:
+                    connected = await self._client.connect()
+                    if not connected:
+                        raise UpdateFailed(f"Keine Verbindung zu {self.host}:{self.port}")
+
+                data: dict[str, Any] = {}
+
+                # Systeminfo & Firmware
+                sys_id = await self._read_u32(REG_SYSTEM_ID)
+                data["components_mask"] = sys_id & 0xFFFF
+                data["unit_type"] = (sys_id >> 24) & 0xFF
+
+                sn_low = await self._read_u32(REG_SERIAL_LOW)
+                sn_high = await self._read_u32(REG_SERIAL_HIGH)
+                data["serial_number"] = str((sn_high << 32) | sn_low)
+
+                fw_raw = await self._read_u32(REG_FW_VERSION)
+                data["fw_version"] = f"{(fw_raw >> 8) & 0xFF}.{fw_raw & 0xFF}"
+
+                hal_left = await self._read_u32(REG_HAL_LEFT)
+                hal_right = await self._read_u32(REG_HAL_RIGHT)
+                data["switch_pos"] = "A" if hal_right == 1 else ("B" if hal_left == 1 else "Unbekannt")
+
+                # Temperaturen
+                data["t1_outdoor"] = await self._read_f32(REG_TEMP_T1)
+                data["t2_supply"] = await self._read_f32(REG_TEMP_T2)
+                data["t3_extract"] = await self._read_f32(REG_TEMP_T3)
+                data["t4_exhaust"] = await self._read_f32(REG_TEMP_T4)
+                t5 = await self._read_f32(REG_TEMP_T5)
+                data["t5_room"] = t5 if -50.0 < t5 < 100.0 else None
+
+                # Lüfter & Betriebszustand
+                data["fan1_rpm"] = await self._read_f32(REG_FAN1_RPM)
+                data["fan2_rpm"] = await self._read_f32(REG_FAN2_RPM)
+                data["speed_level"] = await self._read_u32(REG_SPEED_LEVEL)
+                data["bl_state"] = await self._read_u32(REG_BL_STATE)
+                data["week_program"] = await self._read_u32(REG_WEEK_PROGRAM) + 1
+
+                # Bypass & Vorheizregister
+                data["bypass_state"] = await self._read_u32(REG_BYPASS_STATE)
+                data["bypass_timeout"] = await self._read_u32(REG_BYPASS_TIMEOUT)
+                data["bypass_tmin"] = await self._read_f32(REG_BYPASS_TMIN)
+                data["bypass_tmax"] = await self._read_f32(REG_BYPASS_TMAX)
+                data["preheater_duty"] = await self._read_u32(REG_PREHEATER)
+
+                # Filter, Alarme & Betriebsstunden
+                data["filter_remaining"] = await self._read_u32(REG_FILTER_REMAIN)
+                data["filter_default"] = await self._read_u32(REG_FILTER_DEFAULT)
+                data["active_alarm"] = await self._read_u32(REG_ACTIVE_ALARM)
+                data["work_time"] = await self._read_u32(REG_WORK_TIME)
+
+                # Optionale Luftqualitätssensoren (RH, VOC, CO2 via HAC1)
+                data["rh_sensor"] = await self._read_u32(REG_RH_SENSOR)
+                data["rh_setpoint"] = await self._read_u32(REG_RH_SETPOINT)
+                data["voc_sensor"] = await self._read_u32(REG_VOC_SENSOR)
+                data["co2_sensor"] = await self._read_u32(REG_HAC_CO2)
+
+                return data
+
+            except UpdateFailed:
+                self._client.close()
+                raise
+            except Exception as err:
+                self._client.close()
+                raise UpdateFailed(f"Modbus-Fehler: {err}") from err

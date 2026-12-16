@@ -1,0 +1,124 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Pluggit Avent AP310",
+        "description": "Enter the network details of your Pluggit ventilation unit.",
+        "data": {
+          "host": "IP Address",
+          "port": "Port (Default: 502)",
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to Pluggit AP310. Check IP, port 502, and free Modbus TCP sockets (max. 3)."
+    },
+    "abort": {
+      "already_configured": "This ventilation unit is already configured."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "t1_outdoor": {
+        "name": "Outdoor temperature T1"
+      },
+      "t2_supply": {
+        "name": "Supply temperature T2"
+      },
+      "t3_extract": {
+        "name": "Extract temperature T3"
+      },
+      "t4_exhaust": {
+        "name": "Exhaust temperature T4"
+      },
+      "t5_room": {
+        "name": "Room temperature T5"
+      },
+      "fan1_rpm": {
+        "name": "Fan 1 speed"
+      },
+      "fan2_rpm": {
+        "name": "Fan 2 speed"
+      },
+      "speed_level": {
+        "name": "Current fan step"
+      },
+      "bl_state": {
+        "name": "Operation mode"
+      },
+      "bypass_state": {
+        "name": "Bypass state"
+      },
+      "preheater_duty": {
+        "name": "Preheater duty cycle"
+      },
+      "filter_remaining": {
+        "name": "Filter remaining lifetime"
+      },
+      "active_alarm": {
+        "name": "Active alarm"
+      },
+      "rh_sensor": {
+        "name": "Extract humidity"
+      },
+      "voc_sensor": {
+        "name": "VOC air quality"
+      },
+      "co2_sensor": {
+        "name": "CO2 level (HAC1)"
+      },
+      "work_time": {
+        "name": "Operating hours"
+      },
+      "switch_pos": {
+        "name": "Unit configuration (Switch A/B)"
+      },
+      "bypass_tmin": {
+        "name": "Bypass min. outdoor temp"
+      },
+      "bypass_tmax": {
+        "name": "Bypass max. extract temp"
+      }
+    },
+    "select": {
+      "speed_select": {
+        "name": "Fan speed step"
+      },
+      "mode_select": {
+        "name": "Basic operation mode"
+      },
+      "week_program_select": {
+        "name": "Week program"
+      }
+    },
+    "switch": {
+      "manual_bypass": {
+        "name": "Manual bypass"
+      },
+      "fireplace_mode": {
+        "name": "Fireplace boost mode"
+      },
+      "away_mode": {
+        "name": "Away mode"
+      },
+      "summer_mode": {
+        "name": "Summer mode"
+      },
+      "night_mode": {
+        "name": "Night mode"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Reset filter timer"
+      },
+      "clear_alarm": {
+        "name": "Clear active alarm"
+      },
+      "sync_time": {
+        "name": "Synchronize system time"
+      }
+    }
+  }
+}

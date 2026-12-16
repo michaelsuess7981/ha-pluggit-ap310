@@ -1,0 +1,124 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Pluggit Avent AP310 verbinden",
+        "description": "Gib die Netzwerkdaten deiner Pluggit Lüftungsanlage ein.",
+        "data": {
+          "host": "IP-Adresse",
+          "port": "Port (Standard: 502)",
+          "scan_interval": "Abfrageintervall (Sekunden)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zur Pluggit AP310 fehlgeschlagen. Prüfe IP, Port 502 und freie Modbus-TCP-Sockets (max. 3)."
+    },
+    "abort": {
+      "already_configured": "Diese Lüftungsanlage ist bereits eingerichtet."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "t1_outdoor": {
+        "name": "Außenluft T1"
+      },
+      "t2_supply": {
+        "name": "Zuluft T2"
+      },
+      "t3_extract": {
+        "name": "Abluft T3"
+      },
+      "t4_exhaust": {
+        "name": "Fortluft T4"
+      },
+      "t5_room": {
+        "name": "Raumtemperatur T5"
+      },
+      "fan1_rpm": {
+        "name": "Lüfter 1 Drehzahl"
+      },
+      "fan2_rpm": {
+        "name": "Lüfter 2 Drehzahl"
+      },
+      "speed_level": {
+        "name": "Aktuelle Lüfterstufe"
+      },
+      "bl_state": {
+        "name": "Betriebsmodus"
+      },
+      "bypass_state": {
+        "name": "Bypass Status"
+      },
+      "preheater_duty": {
+        "name": "Vorheizregister Leistung"
+      },
+      "filter_remaining": {
+        "name": "Filter Restlaufzeit"
+      },
+      "active_alarm": {
+        "name": "Aktiver Alarm"
+      },
+      "rh_sensor": {
+        "name": "Luftfeuchtigkeit Abluft"
+      },
+      "voc_sensor": {
+        "name": "VOC Luftqualität"
+      },
+      "co2_sensor": {
+        "name": "CO2 Gehalt (HAC1)"
+      },
+      "work_time": {
+        "name": "Betriebsstunden"
+      },
+      "switch_pos": {
+        "name": "Geräteausführung (Switch A/B)"
+      },
+      "bypass_tmin": {
+        "name": "Bypass Min. Außentemperatur"
+      },
+      "bypass_tmax": {
+        "name": "Bypass Max. Ablufttemperatur"
+      }
+    },
+    "select": {
+      "speed_select": {
+        "name": "Lüfterstufe"
+      },
+      "mode_select": {
+        "name": "Basis-Betriebsmodus"
+      },
+      "week_program_select": {
+        "name": "Wochenprogramm"
+      }
+    },
+    "switch": {
+      "manual_bypass": {
+        "name": "Manueller Bypass"
+      },
+      "fireplace_mode": {
+        "name": "Kamin-Modus (Überdruck)"
+      },
+      "away_mode": {
+        "name": "Abwesenheits-Modus"
+      },
+      "summer_mode": {
+        "name": "Sommer-Modus (nur Abluft)"
+      },
+      "night_mode": {
+        "name": "Nachtmodus"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Filter-Timer zurücksetzen"
+      },
+      "clear_alarm": {
+        "name": "Aktiven Alarm quittieren"
+      },
+      "sync_time": {
+        "name": "Uhrzeit synchronisieren"
+      }
+    }
+  }
+}

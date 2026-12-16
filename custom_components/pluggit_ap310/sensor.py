@@ -1,0 +1,103 @@
+"""Sensoren für Pluggit Avent AP310."""
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    CONCENTRATION_PARTS_PER_MILLION,
+    EntityCategory,
+    PERCENTAGE,
+    REVOLUTIONS_PER_MINUTE,
+    UnitOfTemperature,
+    UnitOfTime,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import ALARMS, BL_STATES, BYPASS_STATES, DOMAIN
+from .coordinator import PluggitCoordinator
+
+SENSOR_DEFINITIONS = [
+    # (key, unit, device_class, state_class, category, value_map)
+    ("t1_outdoor", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, None, None),
+    ("t2_supply", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, None, None),
+    ("t3_extract", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, None, None),
+    ("t4_exhaust", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, None, None),
+    ("t5_room", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, None, None),
+    ("fan1_rpm", REVOLUTIONS_PER_MINUTE, None, SensorStateClass.MEASUREMENT, None, None),
+    ("fan2_rpm", REVOLUTIONS_PER_MINUTE, None, SensorStateClass.MEASUREMENT, None, None),
+    ("speed_level", None, None, SensorStateClass.MEASUREMENT, None, None),
+    ("bl_state", None, None, None, None, BL_STATES),
+    ("bypass_state", None, None, None, None, BYPASS_STATES),
+    ("preheater_duty", PERCENTAGE, None, SensorStateClass.MEASUREMENT, None, None),
+    ("filter_remaining", UnitOfTime.DAYS, SensorDeviceClass.DURATION, None, None, None),
+    ("active_alarm", None, None, None, None, ALARMS),
+    ("rh_sensor", PERCENTAGE, SensorDeviceClass.HUMIDITY, SensorStateClass.MEASUREMENT, None, None),
+    ("voc_sensor", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, SensorStateClass.MEASUREMENT, None, None),
+    ("co2_sensor", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.CO2, SensorStateClass.MEASUREMENT, None, None),
+    ("work_time", UnitOfTime.HOURS, SensorDeviceClass.DURATION, SensorStateClass.TOTAL_INCREASING, EntityCategory.DIAGNOSTIC, None),
+    ("switch_pos", None, None, None, EntityCategory.DIAGNOSTIC, None),
+    ("bypass_tmin", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, None, EntityCategory.DIAGNOSTIC, None),
+    ("bypass_tmax", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, None, EntityCategory.DIAGNOSTIC, None),
+]
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Richtet die Pluggit Sensoren ein."""
+    coordinator: PluggitCoordinator = hass.data[DOMAIN][entry.entry_id]
+    entities = [
+        PluggitSensor(coordinator, entry, *definition)
+        for definition in SENSOR_DEFINITIONS
+    ]
+    async_add_entities(entities)
+
+
+class PluggitSensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):
+    """Repräsentiert einen Pluggit Sensor."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: PluggitCoordinator,
+        entry: ConfigEntry,
+        key: str,
+        unit: str | None,
+        device_class: SensorDeviceClass | None,
+        state_class: SensorStateClass | None,
+        category: EntityCategory | None,
+        value_map: dict[int, str] | None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._key = key
+        self._value_map = value_map
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        self._attr_state_class = state_class
+        self._attr_entity_category = category
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.data.get("serial_number", entry.entry_id))},
+            name="Pluggit Avent AP310",
+            manufacturer="Pluggit",
+            model="Avent AP310",
+            sw_version=coordinator.data.get("fw_version"),
+        )
+
+    @property
+    def native_value(self):
+        val = self.coordinator.data.get(self._key)
+        if val is None:
+            return None
+        if self._key in ("rh_sensor", "voc_sensor", "co2_sensor") and val == 0:
+            return None
+        if self._value_map is not None:
+            return self._value_map.get(val, f"Unbekannt ({val})")
+        return val
