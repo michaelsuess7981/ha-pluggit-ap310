@@ -79,6 +79,9 @@
       },
       "bypass_tmax": {
         "name": "Bypass Max. Ablufttemperatur"
+      },
+      "week_program_11_schedule": {
+        "name": "Wochenprogramm 11 (Zeitplan)"
       }
     },
     "select": {
@@ -118,6 +121,30 @@
       },
       "sync_time": {
         "name": "Uhrzeit synchronisieren"
+      }
+    }
+  },
+  "services": {
+    "set_week_program_day": {
+      "name": "Individuelles Wochenprogramm 11 programmieren",
+      "description": "Schreibt einen 24-Stunden-Lüftungsplan (Stufe 0-4 oder 5 für Bedarf/Auto) in das benutzerdefinierte Wochenprogramm 11.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Gerät",
+          "description": "Ziel-Integration (optional, falls nur eine Anlage eingerichtet ist)."
+        },
+        "day": {
+          "name": "Wochentag",
+          "description": "Zu programmierender Tag (monday-sunday) oder 'all' für die gesamte Woche."
+        },
+        "hours": {
+          "name": "24-Stunden-Lüfterstufen",
+          "description": "Liste mit exakt 24 Ganzzahlen (00:00 bis 23:59 Uhr). Werte: 0-4 (Lüfterstufe) oder 5 (Bedarf/Auto)."
+        },
+        "activate_program_11": {
+          "name": "Wochenprogramm 11 aktivieren",
+          "description": "Schaltet das aktive Wochenprogramm nach dem Schreiben automatisch auf Programm 11 um."
+        }
       }
     }
   }

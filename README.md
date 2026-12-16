@@ -14,6 +14,7 @@ Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnrauml
 * **100 % Lokal & ohne Cloud:** Direkte Kommunikation über Port `502` im lokalen Netzwerk.
 * **UI-Einrichtung (Config Flow):** Einfache Konfiguration über die Home Assistant Benutzeroberfläche inkl. automatischem Verbindungstest.
 * **Mehrsprachig:** Vollständige Unterstützung für **Deutsch** und **Englisch**.
+* **Individuelles Wochenprogramm 11:** Freie Programmierung aller 24 Stunden pro Wochentag (Stufen `0`–`4` und `5` = Bedarf/Auto) direkt per Home Assistant Dienst.
 * **Alle Hardware-Register abgedeckt:** Temperaturen, Lüfterdrehzahlen, Betriebsarten, Wochenprogramme, Sondermodi (Bypass, Kamin, Sommer, Nacht, Abwesend), Filterverwaltung, Alarm-Management und optionale Zusatzsensoren (Feuchte, VOC, CO₂).
 
 ---
@@ -61,6 +62,34 @@ Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnrauml
 
 ---
 
+## Individuelles Wochenprogramm 11 programmieren
+
+Die Pluggit AP310 bietet 10 feste Wochenprogramme (`Programm 1`–`10`) sowie das frei konfigurierbare **`Programm 11`**. Über den Dienst **`pluggit_ap310.set_week_program_day`** kannst du einzelne Tage oder die komplette Woche per Automation oder über **Entwicklerwerkzeuge → Aktionen (Dienste)** festlegen.
+
+### Zulässige Stundenwerte (24 Werte für 00:00 bis 23:59 Uhr)
+
+* `0`: Lüfterstufe 0 (Aus/Min)
+* `1`: Lüfterstufe 1
+* `2`: Lüfterstufe 2
+* `3`: Lüfterstufe 3
+* `4`: Lüfterstufe 4 (Max)
+* `5`: Bedarf / Auto (Demand-Steuerung über RH/VOC/CO₂)
+
+### Beispiel: Aktion in Home Assistant aufrufen
+
+```yaml
+action: pluggit_ap310.set_week_program_day
+data:
+  day: monday # monday, tuesday, wednesday, thursday, friday, saturday, sunday oder all
+  activate_program_11: true
+  # 24 Werte: 00-01 Uhr bis 23-24 Uhr
+  hours: [1, 1, 1, 1, 1, 1, 2, 2, 5, 5, 5, 5, 5, 5, 5, 5, 3, 3, 3, 2, 2, 1, 1, 1]
+```
+
+Der aktuelle Zeitplan aller 7 Tage wird automatisch aus den Registern `40627`–`40668` ausgelesen und im Diagnose-Sensor **Wochenprogramm 11 (Zeitplan)** unter den Entitätsattributen angezeigt.
+
+---
+
 ## Bereitgestellte Entitäten
 
 ### Sensoren
@@ -86,6 +115,7 @@ Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnrauml
 | **Betriebsstunden** *(Diagnose)* | `h` | `40625` | Gesamtlaufzeit der Anlage seit Inbetriebnahme |
 | **Geräteausführung** *(Diagnose)* | `A / B` | `40085/87` | Hardware-Schalterstellung für Links-/Rechts-Ausführung |
 | **Bypass Min./Max. Temp** *(Diagnose)* | `°C` | `40445/47` | Temperatur-Schwellenwerte für die automatische Bypass-Steuerung |
+| **Wochenprogramm 11 (Zeitplan)** *(Diagnose)* | Status | `40627–40668` | Dekodierter 24h-Zeitplan für Montag–Sonntag in den Entitätsattributen |
 
 ### Steuerung (Select & Switch)
 

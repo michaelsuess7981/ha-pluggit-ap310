@@ -1,4 +1,6 @@
 """Sensoren für Pluggit Avent AP310."""
+from typing import Any
+
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -51,10 +53,11 @@ async def async_setup_entry(
 ) -> None:
     """Richtet die Pluggit Sensoren ein."""
     coordinator: PluggitCoordinator = hass.data[DOMAIN][entry.entry_id]
-    entities = [
+    entities: list[SensorEntity] = [
         PluggitSensor(coordinator, entry, *definition)
         for definition in SENSOR_DEFINITIONS
     ]
+    entities.append(PluggitWeekProgram11Sensor(coordinator, entry))
     async_add_entities(entities)
 
 
@@ -101,3 +104,34 @@ class PluggitSensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):
         if self._value_map is not None:
             return self._value_map.get(val, f"Unbekannt ({val})")
         return val
+
+
+class PluggitWeekProgram11Sensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):
+    """Diagnose-Sensor mit dem ausgelesenen 24h-Zeitplan für Wochenprogramm 11."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "week_program_11_schedule"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: PluggitCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_week_program_11_schedule"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.data.get("serial_number", entry.entry_id))},
+            name="Pluggit Avent AP310",
+            manufacturer="Pluggit",
+            model="Avent AP310",
+        )
+
+    @property
+    def native_value(self) -> str:
+        active_prog = self.coordinator.data.get("week_program")
+        return "Aktiv" if active_prog == 11 else "Bereit"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        schedule = self.coordinator.data.get("week_program_11_schedule", {})
+        return {
+            **schedule,
+            "legend": "0=Min/Aus, 1=Stufe 1, 2=Stufe 2, 3=Stufe 3, 4=Stufe 4, 5=Bedarf/Auto",
+        }

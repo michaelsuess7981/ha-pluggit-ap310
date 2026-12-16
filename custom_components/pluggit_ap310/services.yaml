@@ -1,0 +1,39 @@
+set_week_program_day:
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: pluggit_ap310
+    day:
+      required: true
+      default: "monday"
+      selector:
+        select:
+          options:
+            - label: "Monday / Montag"
+              value: "monday"
+            - label: "Tuesday / Dienstag"
+              value: "tuesday"
+            - label: "Wednesday / Mittwoch"
+              value: "wednesday"
+            - label: "Thursday / Donnerstag"
+              value: "thursday"
+            - label: "Friday / Freitag"
+              value: "friday"
+            - label: "Saturday / Samstag"
+              value: "saturday"
+            - label: "Sunday / Sonntag"
+              value: "sunday"
+            - label: "All days / Alle Wochentage"
+              value: "all"
+    hours:
+      required: true
+      example: "[1, 1, 1, 1, 1, 1, 2, 2, 5, 5, 5, 5, 5, 5, 5, 5, 3, 3, 3, 2, 2, 1, 1, 1]"
+      selector:
+        object:
+    activate_program_11:
+      required: false
+      default: true
+      selector:
+        boolean:

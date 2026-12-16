@@ -48,6 +48,17 @@ REG_FILTER_RESET = 558      # 40559 prmFilterReset (UINT32 Write 1)
 REG_HAC_CO2 = 574           # 40575 prmHACCO2Val (UINT32 ppm)
 REG_WORK_TIME = 624         # 40625 prmWorkTime (UINT32 Stunden)
 
+# --- Wochenprogramm 11 Startregister pro Wochentag (je 3x 32-Bit = 6 Register) ---
+WEEK_PROGRAM_11_DAYS = {
+    "monday": 626,      # 40627 - 40632 (PrmWeekMon1..3)
+    "tuesday": 632,     # 40633 - 40638 (PrmWeekTue1..3)
+    "wednesday": 638,   # 40639 - 40644 (PrmWeekWed1..3)
+    "thursday": 644,    # 40645 - 40650 (PrmWeekThu1..3)
+    "friday": 650,      # 40651 - 40656 (PrmWeekFri1..3)
+    "saturday": 656,    # 40657 - 40662 (PrmWeekSat1..3)
+    "sunday": 662,      # 40663 - 40668 (PrmWeekSun1..3)
+}
+
 # --- Status-Mappings ---
 BL_STATES = {
     0: "Standby",

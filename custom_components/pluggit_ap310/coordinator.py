@@ -41,6 +41,7 @@ from .const import (
     REG_VOC_SENSOR,
     REG_WEEK_PROGRAM,
     REG_WORK_TIME,
+    WEEK_PROGRAM_11_DAYS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,6 +56,20 @@ def _decode_float32_cdab(regs: list[int]) -> float:
     """Dekodiert 2x 16-Bit-Register im Pluggit CDAB-Format zu Float32."""
     raw = struct.pack("<HH", regs[0], regs[1])
     return round(struct.unpack("<f", raw)[0], 2)
+
+
+def _encode_8hours_u32(eight_hours: list[int]) -> int:
+    """Kodiert 8 Stundenwerte (0-5) in einen 32-Bit-Wert (früheste Stunde in Bits 28-31)."""
+    val = 0
+    for idx, step in enumerate(eight_hours):
+        shift = 28 - (idx * 4)
+        val |= (step & 0x0F) << shift
+    return val
+
+
+def _decode_8hours_u32(val: int) -> list[int]:
+    """Dekodiert einen 32-Bit-Wert in 8 Stundenwerte (00-01 bis 07-08)."""
+    return [(val >> (28 - idx * 4)) & 0x0F for idx in range(8)]
 
 
 class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -98,6 +113,27 @@ class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             res = await self._client.write_registers(address, [low, high])
             if res.isError():
                 raise UpdateFailed(f"Schreibfehler an Register {address} (Wert {value})")
+        await self.async_request_refresh()
+
+    async def async_write_week_program_day(self, day: str, hours: list[int]) -> None:
+        """Schreibt 24 Stundenwerte (3x 32-Bit = 6 Register) für einen Wochentag in Programm 11."""
+        start_addr = WEEK_PROGRAM_11_DAYS[day]
+        u32_blocks = [
+            _encode_8hours_u32(hours[0:8]),
+            _encode_8hours_u32(hours[8:16]),
+            _encode_8hours_u32(hours[16:24]),
+        ]
+        regs: list[int] = []
+        for val in u32_blocks:
+            regs.append(val & 0xFFFF)          # Low-Word
+            regs.append((val >> 16) & 0xFFFF)  # High-Word
+
+        async with self._lock:
+            if not self._client.connected:
+                await self._client.connect()
+            res = await self._client.write_registers(start_addr, regs)
+            if res.isError():
+                raise UpdateFailed(f"Fehler beim Schreiben des Wochenprogramms für {day}")
         await self.async_request_refresh()
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -160,6 +196,22 @@ class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["rh_setpoint"] = await self._read_u32(REG_RH_SETPOINT)
                 data["voc_sensor"] = await self._read_u32(REG_VOC_SENSOR)
                 data["co2_sensor"] = await self._read_u32(REG_HAC_CO2)
+
+                # Benutzerdefiniertes Wochenprogramm 11 (42 Register = 21x UINT32 in einem Block lesen)
+                wp_res = await self._client.read_holding_registers(626, count=42)
+                if not wp_res.isError():
+                    schedule: dict[str, list[int]] = {}
+                    for idx, day_name in enumerate(WEEK_PROGRAM_11_DAYS.keys()):
+                        offset = idx * 6
+                        b1 = _decode_uint32(wp_res.registers[offset : offset + 2])
+                        b2 = _decode_uint32(wp_res.registers[offset + 2 : offset + 4])
+                        b3 = _decode_uint32(wp_res.registers[offset + 4 : offset + 6])
+                        schedule[day_name] = (
+                            _decode_8hours_u32(b1)
+                            + _decode_8hours_u32(b2)
+                            + _decode_8hours_u32(b3)
+                        )
+                    data["week_program_11_schedule"] = schedule
 
                 return data
 

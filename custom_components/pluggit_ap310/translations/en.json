@@ -79,6 +79,9 @@
       },
       "bypass_tmax": {
         "name": "Bypass max. extract temp"
+      },
+      "week_program_11_schedule": {
+        "name": "Week program 11 schedule"
       }
     },
     "select": {
@@ -118,6 +121,30 @@
       },
       "sync_time": {
         "name": "Synchronize system time"
+      }
+    }
+  },
+  "services": {
+    "set_week_program_day": {
+      "name": "Program custom week program 11",
+      "description": "Writes a 24-hour fan speed schedule (0-4 or 5 for Demand/Auto) into user-defined Week Program 11.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Device",
+          "description": "Target Pluggit AP310 integration entry (optional if only one unit is configured)."
+        },
+        "day": {
+          "name": "Day of week",
+          "description": "Day of the week to program (monday-sunday) or 'all' for the entire week."
+        },
+        "hours": {
+          "name": "24-hour fan steps",
+          "description": "List of exactly 24 integers (00:00 to 23:59). Values: 0-4 (fan step) or 5 (Demand/Auto)."
+        },
+        "activate_program_11": {
+          "name": "Activate Week Program 11",
+          "description": "Automatically switches the active week program to Program 11 after writing."
+        }
       }
     }
   }
