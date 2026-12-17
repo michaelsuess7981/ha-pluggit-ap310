@@ -5,14 +5,15 @@
     "@michaelsuess7981"
   ],
   "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/michaelsuess7981/ha-pluggit-ap310",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/michaelsuess7981/ha-pluggit-ap310/issues",
   "requirements": [
     "pymodbus>=3.7.0"
   ],
-  "version": "1.4.3",
-  "dependencies": [
-    "frontend"
-  ]
+  "version": "1.4.3"
 }
