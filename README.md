@@ -139,6 +139,7 @@ Der aktuelle Zeitplan aller 7 Tage wird automatisch aus den Registern `40627`–
 | **Bypass Status** | Text | `40199` | Zustand der Wärmerückgewinnungs-Bypassklappe (`Geschlossen`, `Öffnet`, `Geöffnet`, `Schließt`) |
 | **Vorheizregister Leistung** | `%` | `40161` | Aktuelle Auslastung des internen Vorheizregisters |
 | **Filter Restlaufzeit** | `Tage` | `40555` | Verbleibende Tage bis zum nächsten Filterwechsel |
+| **Filter Verschmutzungsgrad** | Status | `40613` | Laufzeit-/Verschmutzungsstatus (`0` = `< 33 %`, `1` = `< 67 %`, `2` = `< 100 %`, `3` = `> 100 % (Filterwechsel fällig)`) |
 | **Aktiver Alarm** | Text | `40517` | Klartextmeldung bei Systemstörungen (z. B. `Kein Alarm`, `Abluftlüfter Alarm`) |
 | **Luftfeuchtigkeit Abluft** | `%` | `40197` | Interner Feuchtesensor *(nur aktiv, falls verbaut)* |
 | **VOC Luftqualität** | `ppm` | `40431` | Interner VOC-Sensor *(nur aktiv, falls verbaut)* |

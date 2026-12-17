@@ -20,7 +20,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ALARMS, BL_STATES, BYPASS_STATES, DOMAIN
+from .const import ALARMS, BL_STATES, BYPASS_STATES, DOMAIN, FILTER_DIRT_STATES
 from .coordinator import PluggitCoordinator
 
 SENSOR_DEFINITIONS = [
@@ -38,7 +38,7 @@ SENSOR_DEFINITIONS = [
     ("preheater_duty", PERCENTAGE, None, SensorStateClass.MEASUREMENT, None, None),
     ("filter_remaining", UnitOfTime.DAYS, SensorDeviceClass.DURATION, None, None, None),
     ("filter_lifetime", UnitOfTime.DAYS, SensorDeviceClass.DURATION, None, EntityCategory.DIAGNOSTIC, None),
-    ("filter_dirt", PERCENTAGE, None, SensorStateClass.MEASUREMENT, None, None),
+    ("filter_dirt", None, None, None, None, FILTER_DIRT_STATES),
     ("active_alarm", None, None, None, None, ALARMS),
     ("rh_sensor", PERCENTAGE, SensorDeviceClass.HUMIDITY, SensorStateClass.MEASUREMENT, None, None),
     ("voc_sensor", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, SensorStateClass.MEASUREMENT, None, None),

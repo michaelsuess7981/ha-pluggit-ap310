@@ -46,7 +46,7 @@ REG_ACTIVE_ALARM = 516      # 40517 prmLastActiveAlarm (UINT32 Read)
 REG_FILTER_REMAIN = 554     # 40555 prmFilterRemainingTime (UINT32 Tage)
 REG_FILTER_DEFAULT = 556    # 40557 prmFilterDefaultTime (UINT32 Tage)
 REG_FILTER_RESET = 558      # 40559 prmFilterReset (UINT32 Write 1)
-REG_FILTER_DIRT = 612       # 40613 prmFilterDirt (UINT32 %, Verschmutzungsgrad)
+REG_FILTER_DIRT = 612       # 40613 prmFilterDirt (UINT32 Statuscode 0..3: <33%, <67%, <100%, >100% fällig)
 REG_HAC_CO2 = 574           # 40575 prmHACCO2Val (UINT32 ppm)
 REG_WORK_TIME = 624         # 40625 prmWorkTime (UINT32 Stunden)
 

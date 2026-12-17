@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.8] - 2026-12-17
+
+### Geändert
+- **Filterstatus / Verschmutzungsgrad (`40613`):** Statuscodes `0` (`< 33 %`), `1` (`< 67 %`), `2` (`< 100 %`) und `3` (`> 100 % (Filterwechsel fällig)`) werden im Sensor `filter_dirt` sowie im Lovelace-Widget (`pluggit-kwl-card.js`) als Klartext-Status ausgewertet und angezeigt.
+
 ## [1.4.7] - 2026-12-17
 
 ### Behoben

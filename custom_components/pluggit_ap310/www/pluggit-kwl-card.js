@@ -209,6 +209,28 @@ class PluggitKwlCard extends HTMLElement {
     return { code: null, label: strVal };
   }
 
+  _formatFilterDirt(rawVal) {
+    if (rawVal === null || rawVal === undefined || rawVal === "") {
+      return "Status: --";
+    }
+    const map = {
+      0: "< 33 %",
+      1: "< 67 %",
+      2: "< 100 %",
+      3: "> 100 % (Wechsel fällig)"
+    };
+    const num = Number(rawVal);
+    if (!isNaN(num) && Number.isInteger(num) && map[num]) {
+      return `${map[num]} (Code ${num})`;
+    }
+    const str = String(rawVal).trim();
+    if (str.includes("< 33") || str.includes("<33")) return `${str} (Code 0)`;
+    if (str.includes("< 67") || str.includes("<67")) return `${str} (Code 1)`;
+    if (str.includes("< 100") || str.includes("<100")) return `${str} (Code 2)`;
+    if (str.includes("> 100") || str.includes(">100")) return `${str} (Code 3)`;
+    return `Status: ${str}`;
+  }
+
   _getVal(key, fallback = null) {
     if (!this._hass || !this._config.entities) return fallback;
     const entityId = this._config.entities[key];
@@ -1224,7 +1246,7 @@ class PluggitKwlCard extends HTMLElement {
 
     sr.getElementById("val-filter-days").textContent = typeof filterRem === "number" ? filterRem : "--";
     sr.getElementById("val-filter-life").textContent = typeof filterLife === "number" ? filterLife : "--";
-    sr.getElementById("val-filter-dirt").textContent = filterDirt !== null ? `Statuscode: ${filterDirt}` : "Status: --";
+    sr.getElementById("val-filter-dirt").textContent = this._formatFilterDirt(filterDirt);
 
     const fillEl = sr.getElementById("filter-bar-fill");
     fillEl.style.width = `${pct}%`;
