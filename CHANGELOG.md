@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.15] - 2026-12-17
+
+### Geändert
+- **Modbus-Fallback aus Widget entfernt (`pluggit-kwl-card.js`):** Schreibaktionen für Lüfterstufe, Betriebsmodus, Alarm-Quittierung und Filter-Reset laufen ausschließlich über die `pluggit_ap310`-Services und -Entitäten (`select`, `switch`, `button`) ohne `modbus.write_register`-Fallback.
+
 ## [1.4.14] - 2026-12-17
 
 ### Behoben

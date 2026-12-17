@@ -373,41 +373,8 @@ class PluggitKwlCard extends HTMLElement {
   }
 
   async _writeModbusRegister(address, rawValue) {
-    if (!this._hass) return false;
-    const hub = this._config.modbus_hub || "pluggit";
-    const unitId = Number(this._config.modbus_slave !== undefined ? this._config.modbus_slave : 255);
-    const numVal = Number(rawValue);
-    const payloadValue = this._config.use_32bit_array ? [numVal, 0] : numVal;
-
-    try {
-      await this._hass.callService("modbus", "write_register", {
-        hub: hub,
-        slave: unitId,
-        address: Number(address),
-        value: payloadValue
-      });
-      return true;
-    } catch (err) {
-      const msg = String(err && err.message ? err.message : err);
-      if (msg.includes("slave") || msg.includes("unit") || msg.includes("extra keys")) {
-        try {
-          await this._hass.callService("modbus", "write_register", {
-            hub: hub,
-            unit: unitId,
-            address: Number(address),
-            value: payloadValue
-          });
-          return true;
-        } catch (err2) {
-          console.error("Pluggit Modbus Write Error (unit fallback):", err2);
-          this._showToast(`Modbus Fehler (Reg ${address}): ${err2.message || err2}`, true);
-          return false;
-        }
-      }
-      console.error("Pluggit Modbus Write Error:", err);
-      this._showToast(`Modbus Fehler (Reg ${address}): ${msg}`, true);
-      return false;
-    }
+    this._showToast("Modbus-Fallback entfernt: Steuerung erfolgt nur über die Pluggit-Integration", true);
+    return false;
   }
 
   _refreshEntities() {
@@ -465,18 +432,7 @@ class PluggitKwlCard extends HTMLElement {
       return;
     }
 
-    const regSpeed = this._config.reg_fan_speed;
-    const regMode = this._config.reg_set_mode;
-    if (autoManual) {
-      const manualVal = this._config.use_bitmask_mode ? 4 : 1;
-      await this._writeModbusRegister(regMode, manualVal);
-    }
-    const ok = await this._writeModbusRegister(regSpeed, level);
-    if (ok) {
-      const dispVal = this._config.use_32bit_array ? `[${level}, 0]` : level;
-      this._showToast(`Lüfterstufe ${level} gesendet (Reg ${regSpeed}: ${dispVal})`);
-      this._refreshEntities();
-    }
+    this._showToast("Pluggit-Integration nicht verfügbar – Lüfterstufe konnte nicht gesetzt werden", true);
   }
 
   async _handleModeClick(uiModeCode) {
@@ -517,17 +473,7 @@ class PluggitKwlCard extends HTMLElement {
       return;
     }
 
-    const regMode = this._config.reg_set_mode;
-    const writeValue = this._config.use_bitmask_mode
-      ? (WRITE_MODE_BITMASKS[uiModeCode] !== undefined ? WRITE_MODE_BITMASKS[uiModeCode] : uiModeCode)
-      : uiModeCode;
-
-    const ok = await this._writeModbusRegister(regMode, writeValue);
-    if (ok) {
-      const dispVal = this._config.use_32bit_array ? `[${writeValue}, 0]` : writeValue;
-      this._showToast(`Modus "${label}" gesendet (Reg ${regMode}: ${dispVal})`);
-      this._refreshEntities();
-    }
+    this._showToast(`Pluggit-Integration nicht verfügbar – Modus "${label}" konnte nicht gesetzt werden`, true);
   }
 
   async _handleAlarmClear() {
@@ -541,57 +487,44 @@ class PluggitKwlCard extends HTMLElement {
 
     const alarmText = ALARM_CODES_MAP[alarmNum] || `Alarm #${alarmNum}`;
     const useIntegration = this._hasPluggitIntegration() || Boolean(this._getIntegrationEntity("alarm_clear_button", "button", ["_aktiven_alarm_quittieren", "_clear_active_alarm", "_clear_alarm"]));
-    const regClear = this._config.reg_alarm_clear !== undefined ? this._config.reg_alarm_clear : 515;
-    const payloadDisp = this._config.use_32bit_array ? `[${alarmNum}, 0]` : alarmNum;
-    const promptMsg = useIntegration
-      ? `Alarm #${alarmNum} (${alarmText}) über die Pluggit-Integration quittieren?`
-      : `Alarm #${alarmNum} (${alarmText}) wirklich quittieren? (Schreibt ${payloadDisp} auf Modbus Register ${regClear})`;
+    if (!useIntegration) {
+      this._showToast("Pluggit-Integration nicht verfügbar – Alarm kann nicht quittiert werden", true);
+      return;
+    }
 
-    if (confirm(promptMsg)) {
-      if (useIntegration) {
-        const okInt = await this._pressButtonOrService(
-          "alarm_clear_button",
-          ["_aktiven_alarm_quittieren", "_clear_active_alarm", "_clear_alarm"],
-          "clear_alarm"
-        );
-        if (okInt) {
-          this._showToast(`Alarm #${alarmNum} über Integration quittiert`);
-          this._refreshEntities();
-          return;
-        }
-      }
-      const ok = await this._writeModbusRegister(regClear, alarmNum);
-      if (ok) {
-        this._showToast(`Alarm #${alarmNum} quittiert (Reg ${regClear}: ${payloadDisp})`);
+    if (confirm(`Alarm #${alarmNum} (${alarmText}) über die Pluggit-Integration quittieren?`)) {
+      const okInt = await this._pressButtonOrService(
+        "alarm_clear_button",
+        ["_aktiven_alarm_quittieren", "_clear_active_alarm", "_clear_alarm"],
+        "clear_alarm"
+      );
+      if (okInt) {
+        this._showToast(`Alarm #${alarmNum} über Integration quittiert`);
         this._refreshEntities();
+      } else {
+        this._showToast(`Alarm #${alarmNum} konnte über die Integration nicht quittiert werden`, true);
       }
     }
   }
 
   async _handleFilterReset() {
     const useIntegration = this._hasPluggitIntegration() || Boolean(this._getIntegrationEntity("filter_reset_button", "button", ["_filter_timer_zurucksetzen", "_reset_filter_timer", "_filter_reset"]));
-    const regReset = this._config.reg_filter_reset;
-    const promptMsg = useIntegration
-      ? "Filter-Timer über die Pluggit-Integration zurücksetzen?"
-      : `Filter-Timer wirklich zurücksetzen? (Schreibt [1, 0] auf Modbus Register ${regReset})`;
+    if (!useIntegration) {
+      this._showToast("Pluggit-Integration nicht verfügbar – Filter-Reset nicht möglich", true);
+      return;
+    }
 
-    if (confirm(promptMsg)) {
-      if (useIntegration) {
-        const okInt = await this._pressButtonOrService(
-          "filter_reset_button",
-          ["_filter_timer_zurucksetzen", "_reset_filter_timer", "_filter_reset"],
-          "reset_filter"
-        );
-        if (okInt) {
-          this._showToast("Filter-Reset über Integration ausgeführt");
-          this._refreshEntities();
-          return;
-        }
-      }
-      const ok = await this._writeModbusRegister(regReset, 1);
-      if (ok) {
-        this._showToast(`Filter-Reset ausgeführt (Reg ${regReset}: [1, 0])`);
+    if (confirm("Filter-Timer über die Pluggit-Integration zurücksetzen?")) {
+      const okInt = await this._pressButtonOrService(
+        "filter_reset_button",
+        ["_filter_timer_zurucksetzen", "_reset_filter_timer", "_filter_reset"],
+        "reset_filter"
+      );
+      if (okInt) {
+        this._showToast("Filter-Reset über Integration ausgeführt");
         this._refreshEntities();
+      } else {
+        this._showToast("Filter-Reset über die Integration fehlgeschlagen", true);
       }
     }
   }
@@ -1258,16 +1191,9 @@ class PluggitKwlCard extends HTMLElement {
     const sr = this.shadowRoot;
 
     sr.getElementById("card-title").textContent = this._config.title;
-    const viaInt = this._hasPluggitIntegration();
-    sr.getElementById("header-speed-reg").textContent = viaInt
-      ? "Lüfterstufe (Pluggit Integration)"
-      : `Lüfterstufe (Register ${this._config.reg_fan_speed})`;
-    sr.getElementById("header-mode-reg").textContent = viaInt
-      ? "Betriebsmodus (Pluggit Integration)"
-      : `Betriebsmodus (Register ${this._config.reg_set_mode})`;
-    sr.getElementById("btn-filter-reset").textContent = viaInt
-      ? "Filter Reset (Integration)"
-      : `Filter Reset (Reg ${this._config.reg_filter_reset})`;
+    sr.getElementById("header-speed-reg").textContent = "Lüfterstufe (Pluggit Integration)";
+    sr.getElementById("header-mode-reg").textContent = "Betriebsmodus (Pluggit Integration)";
+    sr.getElementById("btn-filter-reset").textContent = "Filter Reset";
 
     const t1 = this._getVal("temp_t1");
     const t2 = this._getVal("temp_t2");
