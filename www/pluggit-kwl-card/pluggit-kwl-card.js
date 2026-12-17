@@ -28,6 +28,11 @@ const DEFAULT_ENTITIES = {
   filter_lifetime: "sensor.pluggit_avent_ap310_filter_lebenszeit",
   filter_dirt: "sensor.pluggit_avent_ap310_filter_verschmutzungsgrad",
   filter_reset: "button.pluggit_avent_ap310_filter_timer_zurucksetzen",
+  filter_reset_button: "button.pluggit_avent_ap310_filter_timer_zurucksetzen",
+  alarm_clear_button: "button.pluggit_avent_ap310_aktiven_alarm_quittieren",
+  speed_select: "select.pluggit_avent_ap310_lufterstufe",
+  mode_select: "select.pluggit_avent_ap310_basis_betriebsmodus",
+  away_switch: "switch.pluggit_avent_ap310_abwesenheits_modus",
   work_hours: "sensor.pluggit_avent_ap310_betriebsstunden"
 };
 
@@ -168,6 +173,60 @@ class PluggitKwlCard extends HTMLElement {
     return isNaN(num) ? stateObj.state : num;
   }
 
+  _findEntityBySuffix(domainPrefix, suffixes) {
+    if (!this._hass || !this._hass.states) return null;
+    const ids = Object.keys(this._hass.states).filter((id) => id.startsWith(`${domainPrefix}.`));
+    for (const sfx of suffixes) {
+      const match = ids.find((id) => id.includes("pluggit") && id.endsWith(sfx));
+      if (match) return match;
+    }
+    for (const sfx of suffixes) {
+      const match = ids.find((id) => id.endsWith(sfx));
+      if (match) return match;
+    }
+    return null;
+  }
+
+  _getIntegrationEntity(key, domainPrefix, fallbackSuffixes) {
+    const configured = this._config.entities && this._config.entities[key];
+    if (configured && this._hass && this._hass.states[configured]) {
+      return configured;
+    }
+    return this._findEntityBySuffix(domainPrefix, fallbackSuffixes);
+  }
+
+  _hasPluggitIntegration() {
+    return Boolean(
+      this._hass &&
+      this._hass.services &&
+      this._hass.services.pluggit_ap310
+    );
+  }
+
+  async _callPluggitService(serviceName, data = {}) {
+    if (!this._hass || !this._hasPluggitIntegration()) return false;
+    try {
+      await this._hass.callService("pluggit_ap310", serviceName, data);
+      return true;
+    } catch (err) {
+      console.warn(`Pluggit integration service ${serviceName} failed:`, err);
+      return false;
+    }
+  }
+
+  async _pressButtonOrService(entityKey, fallbackSuffixes, serviceName) {
+    const btnEntity = this._getIntegrationEntity(entityKey, "button", fallbackSuffixes);
+    if (btnEntity && this._hass) {
+      try {
+        await this._hass.callService("button", "press", { entity_id: btnEntity });
+        return true;
+      } catch (err) {
+        console.warn(`Button press failed for ${btnEntity}:`, err);
+      }
+    }
+    return this._callPluggitService(serviceName);
+  }
+
   async _writeModbusRegister(address, rawValue) {
     if (!this._hass) return false;
     const hub = this._config.modbus_hub || "pluggit";
@@ -226,14 +285,47 @@ class PluggitKwlCard extends HTMLElement {
   }
 
   async _handleFanSpeedClick(level) {
+    const autoManual = this._config.auto_manual_on_speed !== false;
+    const speedSelectEntity = this._getIntegrationEntity("speed_select", "select", ["_lufterstufe", "_fan_speed_step", "_speed_select"]);
+    const modeSelectEntity = this._getIntegrationEntity("mode_select", "select", ["_basis_betriebsmodus", "_basic_operation_mode", "_mode_select"]);
+
+    let handledViaIntegration = false;
+    if (this._hasPluggitIntegration()) {
+      handledViaIntegration = await this._callPluggitService("set_fan_speed", {
+        speed: Number(level),
+        auto_manual: autoManual
+      });
+    } else if (speedSelectEntity && this._hass) {
+      const stateObj = this._hass.states[speedSelectEntity];
+      const options = (stateObj && stateObj.attributes && stateObj.attributes.options) || [];
+      const matchedOpt = options.find((o) => String(o).startsWith(String(level))) || options[level];
+      if (matchedOpt) {
+        if (autoManual && modeSelectEntity) {
+          await this._hass.callService("select", "select_option", {
+            entity_id: modeSelectEntity,
+            option: "Manuell"
+          }).catch(() => {});
+        }
+        await this._hass.callService("select", "select_option", {
+          entity_id: speedSelectEntity,
+          option: matchedOpt
+        });
+        handledViaIntegration = true;
+      }
+    }
+
+    if (handledViaIntegration) {
+      this._showToast(`Lüfterstufe ${level} über Integration gesetzt`);
+      this._refreshEntities();
+      return;
+    }
+
     const regSpeed = this._config.reg_fan_speed;
     const regMode = this._config.reg_set_mode;
-
-    if (this._config.auto_manual_on_speed) {
+    if (autoManual) {
       const manualVal = this._config.use_bitmask_mode ? 4 : 1;
       await this._writeModbusRegister(regMode, manualVal);
     }
-
     const ok = await this._writeModbusRegister(regSpeed, level);
     if (ok) {
       const dispVal = this._config.use_32bit_array ? `[${level}, 0]` : level;
@@ -243,6 +335,43 @@ class PluggitKwlCard extends HTMLElement {
   }
 
   async _handleModeClick(uiModeCode) {
+    const label = STATUS_MODES_MAP[uiModeCode] || `Code ${uiModeCode}`;
+    const modeSelectEntity = this._getIntegrationEntity("mode_select", "select", ["_basis_betriebsmodus", "_basic_operation_mode", "_mode_select"]);
+    const awaySwitchEntity = this._getIntegrationEntity("away_switch", "switch", ["_abwesenheits_modus", "_away_mode"]);
+
+    let handledViaIntegration = false;
+    if (uiModeCode === 5 && awaySwitchEntity && this._hass) {
+      await this._hass.callService("switch", "turn_on", { entity_id: awaySwitchEntity });
+      handledViaIntegration = true;
+    } else if (this._hasPluggitIntegration()) {
+      const svcModeMap = { 1: "manual", 2: "demand", 3: "week_program", 5: "away_on" };
+      const svcMode = svcModeMap[uiModeCode];
+      if (svcMode) {
+        handledViaIntegration = await this._callPluggitService("set_operating_mode", { mode: svcMode });
+      }
+    }
+
+    if (!handledViaIntegration && modeSelectEntity && this._hass && [1, 2, 3].includes(uiModeCode)) {
+      const stateObj = this._hass.states[modeSelectEntity];
+      const options = (stateObj && stateObj.attributes && stateObj.attributes.options) || [];
+      const optMap = { 1: "Manuell", 2: "Bedarf", 3: "Wochenprogramm" };
+      const targetPrefix = optMap[uiModeCode] || label;
+      const matchedOpt = options.find((o) => String(o).toLowerCase().includes(targetPrefix.toLowerCase()));
+      if (matchedOpt) {
+        await this._hass.callService("select", "select_option", {
+          entity_id: modeSelectEntity,
+          option: matchedOpt
+        });
+        handledViaIntegration = true;
+      }
+    }
+
+    if (handledViaIntegration) {
+      this._showToast(`Modus "${label}" über Integration gesetzt`);
+      this._refreshEntities();
+      return;
+    }
+
     const regMode = this._config.reg_set_mode;
     const writeValue = this._config.use_bitmask_mode
       ? (WRITE_MODE_BITMASKS[uiModeCode] !== undefined ? WRITE_MODE_BITMASKS[uiModeCode] : uiModeCode)
@@ -250,7 +379,6 @@ class PluggitKwlCard extends HTMLElement {
 
     const ok = await this._writeModbusRegister(regMode, writeValue);
     if (ok) {
-      const label = STATUS_MODES_MAP[uiModeCode] || `Code ${uiModeCode}`;
       const dispVal = this._config.use_32bit_array ? `[${writeValue}, 0]` : writeValue;
       this._showToast(`Modus "${label}" gesendet (Reg ${regMode}: ${dispVal})`);
       this._refreshEntities();
@@ -258,7 +386,6 @@ class PluggitKwlCard extends HTMLElement {
   }
 
   async _handleAlarmClear() {
-    const regClear = this._config.reg_alarm_clear !== undefined ? this._config.reg_alarm_clear : 515;
     const alarmVal = this._getVal("alarm");
     const alarmNum = typeof alarmVal === "number" ? Math.round(alarmVal) : 0;
 
@@ -268,9 +395,26 @@ class PluggitKwlCard extends HTMLElement {
     }
 
     const alarmText = ALARM_CODES_MAP[alarmNum] || `Alarm #${alarmNum}`;
+    const useIntegration = this._hasPluggitIntegration() || Boolean(this._getIntegrationEntity("alarm_clear_button", "button", ["_aktiven_alarm_quittieren", "_clear_active_alarm", "_clear_alarm"]));
+    const regClear = this._config.reg_alarm_clear !== undefined ? this._config.reg_alarm_clear : 515;
     const payloadDisp = this._config.use_32bit_array ? `[${alarmNum}, 0]` : alarmNum;
+    const promptMsg = useIntegration
+      ? `Alarm #${alarmNum} (${alarmText}) über die Pluggit-Integration quittieren?`
+      : `Alarm #${alarmNum} (${alarmText}) wirklich quittieren? (Schreibt ${payloadDisp} auf Modbus Register ${regClear})`;
 
-    if (confirm(`Alarm #${alarmNum} (${alarmText}) wirklich quittieren? (Schreibt ${payloadDisp} auf Modbus Register ${regClear})`)) {
+    if (confirm(promptMsg)) {
+      if (useIntegration) {
+        const okInt = await this._pressButtonOrService(
+          "alarm_clear_button",
+          ["_aktiven_alarm_quittieren", "_clear_active_alarm", "_clear_alarm"],
+          "clear_alarm"
+        );
+        if (okInt) {
+          this._showToast(`Alarm #${alarmNum} über Integration quittiert`);
+          this._refreshEntities();
+          return;
+        }
+      }
       const ok = await this._writeModbusRegister(regClear, alarmNum);
       if (ok) {
         this._showToast(`Alarm #${alarmNum} quittiert (Reg ${regClear}: ${payloadDisp})`);
@@ -280,8 +424,25 @@ class PluggitKwlCard extends HTMLElement {
   }
 
   async _handleFilterReset() {
+    const useIntegration = this._hasPluggitIntegration() || Boolean(this._getIntegrationEntity("filter_reset_button", "button", ["_filter_timer_zurucksetzen", "_reset_filter_timer", "_filter_reset"]));
     const regReset = this._config.reg_filter_reset;
-    if (confirm(`Filter-Timer wirklich zurücksetzen? (Schreibt [1, 0] auf Modbus Register ${regReset})`)) {
+    const promptMsg = useIntegration
+      ? "Filter-Timer über die Pluggit-Integration zurücksetzen?"
+      : `Filter-Timer wirklich zurücksetzen? (Schreibt [1, 0] auf Modbus Register ${regReset})`;
+
+    if (confirm(promptMsg)) {
+      if (useIntegration) {
+        const okInt = await this._pressButtonOrService(
+          "filter_reset_button",
+          ["_filter_timer_zurucksetzen", "_reset_filter_timer", "_filter_reset"],
+          "reset_filter"
+        );
+        if (okInt) {
+          this._showToast("Filter-Reset über Integration ausgeführt");
+          this._refreshEntities();
+          return;
+        }
+      }
       const ok = await this._writeModbusRegister(regReset, 1);
       if (ok) {
         this._showToast(`Filter-Reset ausgeführt (Reg ${regReset}: [1, 0])`);
@@ -893,9 +1054,16 @@ class PluggitKwlCard extends HTMLElement {
     const sr = this.shadowRoot;
 
     sr.getElementById("card-title").textContent = this._config.title;
-    sr.getElementById("header-speed-reg").textContent = `Lüfterstufe (Register ${this._config.reg_fan_speed})`;
-    sr.getElementById("header-mode-reg").textContent = `Betriebsmodus (Register ${this._config.reg_set_mode})`;
-    sr.getElementById("btn-filter-reset").textContent = `Filter Reset (Reg ${this._config.reg_filter_reset})`;
+    const viaInt = this._hasPluggitIntegration();
+    sr.getElementById("header-speed-reg").textContent = viaInt
+      ? "Lüfterstufe (Pluggit Integration)"
+      : `Lüfterstufe (Register ${this._config.reg_fan_speed})`;
+    sr.getElementById("header-mode-reg").textContent = viaInt
+      ? "Betriebsmodus (Pluggit Integration)"
+      : `Betriebsmodus (Register ${this._config.reg_set_mode})`;
+    sr.getElementById("btn-filter-reset").textContent = viaInt
+      ? "Filter Reset (Integration)"
+      : `Filter Reset (Reg ${this._config.reg_filter_reset})`;
 
     const t1 = this._getVal("temp_t1");
     const t2 = this._getVal("temp_t2");

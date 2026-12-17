@@ -67,6 +67,7 @@ class PluggitModeSwitch(CoordinatorEntity[PluggitCoordinator], SwitchEntity):
             name="Pluggit Avent AP310",
             manufacturer="Pluggit",
             model="Avent AP310",
+            sw_version=coordinator.data.get("fw_version"),
         )
 
     @property

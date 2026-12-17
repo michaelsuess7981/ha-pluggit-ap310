@@ -161,6 +161,58 @@
           "description": "Schaltet das aktive Wochenprogramm nach dem Schreiben automatisch auf Programm 11 um."
         }
       }
+    },
+    "set_fan_speed": {
+      "name": "Lüfterstufe setzen",
+      "description": "Setzt die Lüfterstufe (0-4) über die Pluggit AP310 Integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Gerät",
+          "description": "Optionaler Integrationseintrag."
+        },
+        "speed": {
+          "name": "Lüfterstufe",
+          "description": "Ziel-Lüfterstufe (0 bis 4)."
+        },
+        "auto_manual": {
+          "name": "Automatisch in Manuell wechseln",
+          "description": "Schaltet vor dem Setzen der Stufe in den manuellen Modus."
+        }
+      }
+    },
+    "set_operating_mode": {
+      "name": "Betriebsmodus setzen",
+      "description": "Setzt Betriebsmodus oder Sondermodus über die Pluggit AP310 Integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Gerät",
+          "description": "Optionaler Integrationseintrag."
+        },
+        "mode": {
+          "name": "Modus",
+          "description": "Zielmodus (manual, demand, week_program, away_on/off, summer_on/off, fireplace_on/off, night_on/off, bypass_on/off)."
+        }
+      }
+    },
+    "clear_alarm": {
+      "name": "Aktiven Alarm quittieren",
+      "description": "Quittiert den aktuell aktiven Alarm über die Pluggit AP310 Integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Gerät",
+          "description": "Optionaler Integrationseintrag."
+        }
+      }
+    },
+    "reset_filter": {
+      "name": "Filter-Timer zurücksetzen",
+      "description": "Setzt den Filter-Timer über die Pluggit AP310 Integration zurück.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Gerät",
+          "description": "Optionaler Integrationseintrag."
+        }
+      }
     }
   }
 }

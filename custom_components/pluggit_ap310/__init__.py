@@ -16,6 +16,23 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     PLATFORMS,
+    MODE_AWAY_END,
+    MODE_AWAY_START,
+    MODE_BYPASS_END,
+    MODE_BYPASS_START,
+    MODE_DEMAND,
+    MODE_FIREPLACE_END,
+    MODE_FIREPLACE_START,
+    MODE_MANUAL,
+    MODE_NIGHT_END,
+    MODE_NIGHT_START,
+    MODE_SUMMER_END,
+    MODE_SUMMER_START,
+    MODE_WEEK_PROGRAM,
+    REG_CLEAR_ALARM,
+    REG_FILTER_RESET,
+    REG_SPEED_LEVEL,
+    REG_UNIT_MODE,
     REG_WEEK_PROGRAM,
     WEEK_PROGRAM_11_DAYS,
 )
@@ -24,6 +41,64 @@ from .coordinator import PluggitCoordinator
 _LOGGER = logging.getLogger(__name__)
 
 SERVICE_SET_WEEK_PROGRAM = "set_week_program_day"
+
+SERVICE_SET_FAN_SPEED = "set_fan_speed"
+SERVICE_SET_OPERATING_MODE = "set_operating_mode"
+SERVICE_CLEAR_ALARM = "clear_alarm"
+SERVICE_RESET_FILTER = "reset_filter"
+
+FAN_SPEED_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entry_id"): cv.string,
+        vol.Required("speed"): vol.All(int, vol.Range(min=0, max=4)),
+        vol.Optional("auto_manual", default=True): cv.boolean,
+    }
+)
+
+OPERATING_MODE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entry_id"): cv.string,
+        vol.Required("mode"): vol.In(
+            [
+                "manual",
+                "demand",
+                "week_program",
+                "away_on",
+                "away_off",
+                "summer_on",
+                "summer_off",
+                "fireplace_on",
+                "fireplace_off",
+                "night_on",
+                "night_off",
+                "bypass_on",
+                "bypass_off",
+            ]
+        ),
+    }
+)
+
+SIMPLE_ACTION_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+MODE_COMMAND_MAP = {
+    "manual": MODE_MANUAL,
+    "demand": MODE_DEMAND,
+    "week_program": MODE_WEEK_PROGRAM,
+    "away_on": MODE_AWAY_START,
+    "away_off": MODE_AWAY_END,
+    "summer_on": MODE_SUMMER_START,
+    "summer_off": MODE_SUMMER_END,
+    "fireplace_on": MODE_FIREPLACE_START,
+    "fireplace_off": MODE_FIREPLACE_END,
+    "night_on": MODE_NIGHT_START,
+    "night_off": MODE_NIGHT_END,
+    "bypass_on": MODE_BYPASS_START,
+    "bypass_off": MODE_BYPASS_END,
+}
 CARD_URL_PATH = f"/{DOMAIN}/pluggit-kwl-card.js"
 
 SERVICE_SCHEMA = vol.Schema(
@@ -124,11 +199,70 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 # Wert 10 entspricht Wochenprogramm 11 (0-basiert)
                 await target_coord.async_write_u32(REG_WEEK_PROGRAM, 10)
 
+
+def _resolve_coordinator(hass: HomeAssistant, entry_id: str | None) -> PluggitCoordinator:
+    coordinators: dict[str, PluggitCoordinator] = hass.data.get(DOMAIN, {})
+    if not coordinators:
+        raise ServiceValidationError("Keine Pluggit AP310 Integration konfiguriert.")
+    if entry_id:
+        target = coordinators.get(entry_id)
+        if not target:
+            raise ServiceValidationError(f"Unbekannte entry_id: {entry_id}")
+        return target
+    return next(iter(coordinators.values()))
+
+        async def handle_set_fan_speed(call: ServiceCall) -> None:
+            target_coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+            speed = call.data["speed"]
+            if call.data.get("auto_manual", True):
+                await target_coord.async_write_u32(REG_UNIT_MODE, MODE_MANUAL)
+            await target_coord.async_write_u32(REG_SPEED_LEVEL, speed)
+
+        async def handle_set_operating_mode(call: ServiceCall) -> None:
+            target_coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+            mode_key = call.data["mode"]
+            cmd_val = MODE_COMMAND_MAP[mode_key]
+            await target_coord.async_write_u32(REG_UNIT_MODE, cmd_val)
+
+        async def handle_clear_alarm(call: ServiceCall) -> None:
+            target_coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+            alarm_num = int(target_coord.data.get("active_alarm", 0) or 0)
+            if alarm_num > 0:
+                await target_coord.async_write_u32(REG_CLEAR_ALARM, alarm_num)
+
+        async def handle_reset_filter(call: ServiceCall) -> None:
+            target_coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+            await target_coord.async_write_u32(REG_FILTER_RESET, 1)
+
         hass.services.async_register(
             DOMAIN,
             SERVICE_SET_WEEK_PROGRAM,
             handle_set_week_program,
             schema=SERVICE_SCHEMA,
+        )
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_FAN_SPEED,
+            handle_set_fan_speed,
+            schema=FAN_SPEED_SCHEMA,
+        )
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_OPERATING_MODE,
+            handle_set_operating_mode,
+            schema=OPERATING_MODE_SCHEMA,
+        )
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CLEAR_ALARM,
+            handle_clear_alarm,
+            schema=SIMPLE_ACTION_SCHEMA,
+        )
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_RESET_FILTER,
+            handle_reset_filter,
+            schema=SIMPLE_ACTION_SCHEMA,
         )
 
     return True
@@ -141,5 +275,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator: PluggitCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
         await coordinator.async_close()
         if not hass.data[DOMAIN]:
-            hass.services.async_remove(DOMAIN, SERVICE_SET_WEEK_PROGRAM)
+            for svc in (SERVICE_SET_WEEK_PROGRAM, SERVICE_SET_FAN_SPEED, SERVICE_SET_OPERATING_MODE, SERVICE_CLEAR_ALARM, SERVICE_RESET_FILTER):
+                hass.services.async_remove(DOMAIN, svc)
     return unload_ok

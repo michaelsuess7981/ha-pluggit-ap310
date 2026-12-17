@@ -161,6 +161,58 @@
           "description": "Automatically switches the active week program to Program 11 after writing."
         }
       }
+    },
+    "set_fan_speed": {
+      "name": "Set fan speed",
+      "description": "Sets the fan speed step (0-4) via the Pluggit AP310 integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Device",
+          "description": "Optional integration entry ID."
+        },
+        "speed": {
+          "name": "Fan speed",
+          "description": "Target fan step (0 to 4)."
+        },
+        "auto_manual": {
+          "name": "Auto-switch to Manual",
+          "description": "Switches to Manual mode before changing fan speed."
+        }
+      }
+    },
+    "set_operating_mode": {
+      "name": "Set operating mode",
+      "description": "Sets basic or special operating mode via the Pluggit AP310 integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Device",
+          "description": "Optional integration entry ID."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Target mode."
+        }
+      }
+    },
+    "clear_alarm": {
+      "name": "Clear active alarm",
+      "description": "Acknowledges the currently active alarm via the Pluggit AP310 integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Device",
+          "description": "Optional integration entry ID."
+        }
+      }
+    },
+    "reset_filter": {
+      "name": "Reset filter timer",
+      "description": "Resets the filter timer via the Pluggit AP310 integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Pluggit Device",
+          "description": "Optional integration entry ID."
+        }
+      }
     }
   }
 }
