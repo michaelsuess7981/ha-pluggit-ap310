@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.10] - 2026-12-17
+
+### Behoben
+- **Falscher Modulpfad beim Vorladen der Plattformen (`__init__.py`):** `__name__` (`custom_components.pluggit_ap310`) wird jetzt direkt mit `.{platform.value}` kombiniert (`custom_components.pluggit_ap310.sensor` usw.), wodurch `ModuleNotFoundError: No module named 'custom_components.sensor'` behoben ist.
+
 ## [1.4.9] - 2026-12-17
 
 ### Behoben

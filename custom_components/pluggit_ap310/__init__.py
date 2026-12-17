@@ -175,7 +175,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Plattform-Module im Executor vorladen, um blockierende import_module-Aufrufe im Event-Loop zu vermeiden
     def _import_platforms() -> None:
         for platform in PLATFORMS:
-            __import__(f"{__name__.rsplit('.', 1)[0]}.{platform.value}", fromlist=["async_setup_entry"])
+            __import__(f"{__name__}.{platform.value}", fromlist=["async_setup_entry"])
 
     await hass.async_add_executor_job(_import_platforms)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
