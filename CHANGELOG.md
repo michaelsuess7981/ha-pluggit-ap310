@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.9] - 2026-12-17
+
+### Behoben
+- **Blocking `import_module` beim Setup verhindert:** Plattform-Module (`sensor`, `select`, `switch`, `button`) werden vor `async_forward_entry_setups` im Executor vorgeladen, um Blockierungen im Home-Assistant-Event-Loop zu vermeiden.
+- **Veraltete Konstante ersetzt:** `CONCENTRATION_PARTS_PER_MILLION` in `sensor.py` durch `UnitOfRatio.PARTS_PER_MILLION` ersetzt (Deprecation-Warnung ab HA Core 2027.8 behoben).
+
 ## [1.4.8] - 2026-12-17
 
 ### Geändert

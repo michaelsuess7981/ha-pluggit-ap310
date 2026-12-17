@@ -8,10 +8,10 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     EntityCategory,
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
+    UnitOfRatio,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -41,8 +41,8 @@ SENSOR_DEFINITIONS = [
     ("filter_dirt", None, None, None, None, FILTER_DIRT_STATES),
     ("active_alarm", None, None, None, None, ALARMS),
     ("rh_sensor", PERCENTAGE, SensorDeviceClass.HUMIDITY, SensorStateClass.MEASUREMENT, None, None),
-    ("voc_sensor", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, SensorStateClass.MEASUREMENT, None, None),
-    ("co2_sensor", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.CO2, SensorStateClass.MEASUREMENT, None, None),
+    ("voc_sensor", UnitOfRatio.PARTS_PER_MILLION, SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, SensorStateClass.MEASUREMENT, None, None),
+    ("co2_sensor", UnitOfRatio.PARTS_PER_MILLION, SensorDeviceClass.CO2, SensorStateClass.MEASUREMENT, None, None),
     ("work_time", UnitOfTime.HOURS, SensorDeviceClass.DURATION, SensorStateClass.TOTAL_INCREASING, EntityCategory.DIAGNOSTIC, None),
     ("switch_pos", None, None, None, EntityCategory.DIAGNOSTIC, None),
     ("bypass_tmin", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, None, EntityCategory.DIAGNOSTIC, None),
