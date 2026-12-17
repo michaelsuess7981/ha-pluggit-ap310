@@ -94,14 +94,6 @@ class PluggitKwlCard extends HTMLElement {
   static getStubConfig() {
     return {
       title: "Pluggit Wohnraumlüftung",
-      modbus_hub: "pluggit",
-      modbus_slave: 255,
-      use_32bit_array: true,
-      reg_fan_speed: 324,
-      reg_set_mode: 168,
-      reg_filter_reset: 558,
-      reg_alarm_clear: 515,
-      use_bitmask_mode: true,
       auto_manual_on_speed: true,
       show_servo_flow: false,
       show_work_hours: true,
@@ -115,14 +107,6 @@ class PluggitKwlCard extends HTMLElement {
     }
     this._config = {
       title: config.title || "Pluggit Wohnraumlüftung",
-      modbus_hub: config.modbus_hub || "pluggit",
-      modbus_slave: config.modbus_slave !== undefined ? Number(config.modbus_slave) : 255,
-      use_32bit_array: config.use_32bit_array !== false,
-      reg_fan_speed: config.reg_fan_speed !== undefined ? Number(config.reg_fan_speed) : 324,
-      reg_set_mode: config.reg_set_mode !== undefined ? Number(config.reg_set_mode) : 168,
-      reg_filter_reset: config.reg_filter_reset !== undefined ? Number(config.reg_filter_reset) : 558,
-      reg_alarm_clear: config.reg_alarm_clear !== undefined ? Number(config.reg_alarm_clear) : 515,
-      use_bitmask_mode: config.use_bitmask_mode !== false,
       auto_manual_on_speed: config.auto_manual_on_speed !== false,
       show_servo_flow: config.show_servo_flow === true,
       show_work_hours: config.show_work_hours !== false,
@@ -1283,7 +1267,7 @@ class PluggitKwlCard extends HTMLElement {
       alarmBadge.className = "badge alarm";
       alarmBadge.textContent = `Alarm #${alarmNum}: ${alarmText}`;
       clearBtn.classList.add("visible");
-      clearBtn.title = `Alarm #${alarmNum} quittieren (Register ${this._config.reg_alarm_clear})`;
+      clearBtn.title = `Alarm #${alarmNum} quittieren`;
     } else {
       alarmBadge.className = "badge ok";
       alarmBadge.textContent = ALARM_CODES_MAP[0];
@@ -1355,14 +1339,6 @@ class PluggitKwlCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = {
       title: "Pluggit Wohnraumlüftung",
-      modbus_hub: "pluggit",
-      modbus_slave: 255,
-      use_32bit_array: true,
-      reg_fan_speed: 324,
-      reg_set_mode: 168,
-      reg_filter_reset: 558,
-      reg_alarm_clear: 515,
-      use_bitmask_mode: true,
       auto_manual_on_speed: true,
       show_servo_flow: false,
       show_work_hours: true,
@@ -1390,22 +1366,22 @@ class PluggitKwlCardEditor extends HTMLElement {
 
   _render() {
     const entityFields = [
-      { key: "temp_t1", label: "Außentemperatur T1 (Reg 133)" },
-      { key: "temp_t2", label: "Vorlauf/Zuluft T2 (Reg 135)" },
-      { key: "temp_t3", label: "Abluft In T3 (Reg 137)" },
-      { key: "temp_t4", label: "Fortluft Out T4 (Reg 139)" },
-      { key: "fan_out", label: "Drehzahl Lüfter 1 Out (Reg 101)" },
-      { key: "fan_in", label: "Drehzahl Lüfter 2 In (Reg 103)" },
-      { key: "fan_speed", label: "Lüfterstufe (Reg 324)" },
-      { key: "pluggit_mode", label: "Pluggit Mode Status (Reg 472)" },
-      { key: "set_mode", label: "Set Status Mode (Reg 168)" },
-      { key: "servo_flow", label: "Servo Flow (Reg 424)" },
-      { key: "alarm", label: "Aktiver Alarm (Reg 516)" },
-      { key: "filter_remaining", label: "Filterwechsel in Tagen (Reg 554)" },
-      { key: "filter_lifetime", label: "Filter Lebenszeit (Reg 556)" },
-      { key: "filter_dirt", label: "Filter Verschmutzungsgrad (Reg 612)" },
-      { key: "filter_reset", label: "Filter Reset (Reg 558)" },
-      { key: "work_hours", label: "Arbeitszeit in h (Reg 624)" }
+      { key: "temp_t1", label: "Außentemperatur T1" },
+      { key: "temp_t2", label: "Vorlauf/Zuluft T2" },
+      { key: "temp_t3", label: "Abluft In T3" },
+      { key: "temp_t4", label: "Fortluft Out T4" },
+      { key: "fan_out", label: "Drehzahl Lüfter 1 Out" },
+      { key: "fan_in", label: "Drehzahl Lüfter 2 In" },
+      { key: "fan_speed", label: "Lüfterstufe" },
+      { key: "pluggit_mode", label: "Pluggit Mode Status" },
+      { key: "set_mode", label: "Set Status Mode" },
+      { key: "servo_flow", label: "Servo Flow / Installierte Komponenten" },
+      { key: "alarm", label: "Aktiver Alarm" },
+      { key: "filter_remaining", label: "Filterwechsel in Tagen" },
+      { key: "filter_lifetime", label: "Filter Lebenszeit" },
+      { key: "filter_dirt", label: "Filter Verschmutzungsgrad" },
+      { key: "filter_reset", label: "Filter Reset" },
+      { key: "work_hours", label: "Arbeitszeit in h" }
     ];
 
     this.shadowRoot.innerHTML = `
@@ -1429,11 +1405,6 @@ class PluggitKwlCardEditor extends HTMLElement {
           flex-direction: column;
           gap: 4px;
         }
-        .row-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 8px;
-        }
         .row-inline {
           display: flex;
           align-items: center;
@@ -1444,7 +1415,7 @@ class PluggitKwlCardEditor extends HTMLElement {
           font-size: 0.78rem;
           color: var(--secondary-text-color, #aaa);
         }
-        input[type="text"], input[type="number"] {
+        input[type="text"] {
           padding: 7px 10px;
           border-radius: 6px;
           border: 1px solid var(--divider-color, #444);
@@ -1456,57 +1427,21 @@ class PluggitKwlCardEditor extends HTMLElement {
         }
       </style>
       <div class="editor-wrap">
-        <div class="group-title">Allgemeine Einstellungen & Modbus</div>
+        <div class="group-title">Allgemeine Einstellungen</div>
         <div class="row">
           <label>Kartentitel</label>
           <input type="text" id="cfg-title" value="${this._config.title || ""}" />
         </div>
-        <div class="row">
-          <label>Modbus Hub Name (aus configuration.yaml)</label>
-          <input type="text" id="cfg-hub" value="${this._config.modbus_hub || "pluggit"}" />
-        </div>
-        <div class="row">
-          <label>Modbus Write Unit / Slave ID (Standard bei Pluggit: 255)</label>
-          <input type="number" id="cfg-slave" value="${this._config.modbus_slave !== undefined ? this._config.modbus_slave : 255}" />
-        </div>
-
-        <div class="group-title">Schreib-Register & Protokoll (Pluggit 32-Bit)</div>
-        <div class="row-grid">
-          <div class="row">
-            <label>Reg. Lüfterstufe</label>
-            <input type="number" id="cfg-reg-speed" value="${this._config.reg_fan_speed}" />
-          </div>
-          <div class="row">
-            <label>Reg. Modus</label>
-            <input type="number" id="cfg-reg-mode" value="${this._config.reg_set_mode}" />
-          </div>
-          <div class="row">
-            <label>Reg. Filter Reset</label>
-            <input type="number" id="cfg-reg-reset" value="${this._config.reg_filter_reset}" />
-          </div>
-        </div>
-        <div class="row">
-          <label>Reg. Alarm Quittieren (prmSetAlarmNum, Standard: 515 / 40515)</label>
-          <input type="number" id="cfg-reg-alarm-clear" value="${this._config.reg_alarm_clear !== undefined ? this._config.reg_alarm_clear : 515}" />
-        </div>
         <div class="row-inline">
-          <label>Als 32-Bit Array [wert, 0] senden (Function Code 0x10)</label>
-          <input type="checkbox" id="cfg-32bit" ${this._config.use_32bit_array !== false ? "checked" : ""} />
-        </div>
-        <div class="row-inline">
-          <label>Pluggit Bitmasken für Modus nutzen ([4,0]=Manuell, [2,0]=Bedarf, [8,0]=Woche, [128,0]=Abw.)</label>
-          <input type="checkbox" id="cfg-bitmask" ${this._config.use_bitmask_mode !== false ? "checked" : ""} />
-        </div>
-        <div class="row-inline">
-          <label>Vor Lüfterstufe automatisch in Manuellen Modus ([4, 0]) wechseln</label>
+          <label>Vor Lüfterstufe automatisch in Manuellen Modus wechseln</label>
           <input type="checkbox" id="cfg-automan" ${this._config.auto_manual_on_speed !== false ? "checked" : ""} />
         </div>
         <div class="row-inline">
-          <label>Servo Flow im Header anzeigen (Reg 424)</label>
+          <label>Komponenten / Servo Flow im Header anzeigen</label>
           <input type="checkbox" id="cfg-servo" ${this._config.show_servo_flow ? "checked" : ""} />
         </div>
         <div class="row-inline">
-          <label>Betriebsstunden anzeigen (Reg 624)</label>
+          <label>Betriebsstunden anzeigen</label>
           <input type="checkbox" id="cfg-hours" ${this._config.show_work_hours ? "checked" : ""} />
         </div>
 
@@ -1524,12 +1459,11 @@ class PluggitKwlCardEditor extends HTMLElement {
       </div>
     `;
 
-    const bindVal = (id, key, isNum = false) => {
-      this.shadowRoot.getElementById(id).addEventListener("input", (e) => {
-        this._config = { ...this._config, [key]: isNum ? Number(e.target.value) : e.target.value };
-        this._fireConfigChanged();
-      });
-    };
+    this.shadowRoot.getElementById("cfg-title").addEventListener("input", (e) => {
+      this._config = { ...this._config, title: e.target.value };
+      this._fireConfigChanged();
+    });
+
     const bindChk = (id, key) => {
       this.shadowRoot.getElementById(id).addEventListener("change", (e) => {
         this._config = { ...this._config, [key]: e.target.checked };
@@ -1537,15 +1471,6 @@ class PluggitKwlCardEditor extends HTMLElement {
       });
     };
 
-    bindVal("cfg-title", "title");
-    bindVal("cfg-hub", "modbus_hub");
-    bindVal("cfg-slave", "modbus_slave", true);
-    bindVal("cfg-reg-speed", "reg_fan_speed", true);
-    bindVal("cfg-reg-mode", "reg_set_mode", true);
-    bindVal("cfg-reg-reset", "reg_filter_reset", true);
-    bindVal("cfg-reg-alarm-clear", "reg_alarm_clear", true);
-    bindChk("cfg-32bit", "use_32bit_array");
-    bindChk("cfg-bitmask", "use_bitmask_mode");
     bindChk("cfg-automan", "auto_manual_on_speed");
     bindChk("cfg-servo", "show_servo_flow");
     bindChk("cfg-hours", "show_work_hours");
@@ -1573,6 +1498,6 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "pluggit-kwl-card",
   name: "Pluggit KWL Card",
-  description: "Animiertes Dashboard-Widget für Pluggit Wohnraumlüftungsgeräte (Modbus TCP, Unit 255 & 32-Bit Arrays).",
+  description: "Animiertes Dashboard-Widget für Pluggit Wohnraumlüftungsgeräte über die Pluggit-Integration.",
   preview: true
 });

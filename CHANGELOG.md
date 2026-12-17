@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.16] - 2026-12-17
+
+### Geändert
+- **Modbus-Felder aus Karteneditor & Konfiguration entfernt (`pluggit-kwl-card.js`):** Alle Modbus-Optionen (`modbus_hub`, `modbus_slave`, `use_32bit_array`, `use_bitmask_mode`) und Schreib-/Diagnose-Registerfelder (`reg_fan_speed`, `reg_set_mode`, `reg_filter_reset`, `reg_alarm_clear`, `(Reg ...)`-Labels) wurden aus dem Visuellen Editor sowie den Standard-/Konfigurationswerten entfernt.
+
 ## [1.4.15] - 2026-12-17
 
 ### Geändert
