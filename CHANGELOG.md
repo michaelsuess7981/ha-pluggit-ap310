@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.0] - 2026-12-17
+
+### Hinzugefügt
+- **Lovelace-Widget (`pluggit-kwl-card`):** Eigenständige Custom Card (`www/pluggit-kwl-card/pluggit-kwl-card.js`) auf Basis von `michaelsuess7981/pluggit-kwl-card` zur übersichtlichen Darstellung der integrierten Sensoren (Temperaturen, Lüfter, Luftqualität sowie System- und Komponentendiagnose).
+
+## [1.3.0] - 2026-12-17
+
+### Hinzugefügt
+- **Diagnose-Sensoren für Seriennummer, Systemname und installierte Komponenten:** Neue Entitäten `Seriennummer` (`40005`/`40007`), `Systemname` (`40009`+) sowie `Installierte Komponenten` (inklusive `components_list` und `system_id_mask` in den Attributen).
+
 ## [1.2.0] - 2026-12-16
 
 ### Hinzugefügt

@@ -82,6 +82,15 @@
       },
       "week_program_11_schedule": {
         "name": "Week program 11 schedule"
+      },
+      "serial_number": {
+        "name": "Serial number"
+      },
+      "system_name": {
+        "name": "System name"
+      },
+      "installed_components": {
+        "name": "Installed components"
       }
     },
     "select": {

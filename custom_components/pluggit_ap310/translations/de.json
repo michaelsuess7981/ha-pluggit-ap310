@@ -82,6 +82,15 @@
       },
       "week_program_11_schedule": {
         "name": "Wochenprogramm 11 (Zeitplan)"
+      },
+      "serial_number": {
+        "name": "Seriennummer"
+      },
+      "system_name": {
+        "name": "Systemname"
+      },
+      "installed_components": {
+        "name": "Installierte Komponenten"
       }
     },
     "select": {

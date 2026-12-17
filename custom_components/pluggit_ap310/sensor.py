@@ -45,6 +45,9 @@ SENSOR_DEFINITIONS = [
     ("switch_pos", None, None, None, EntityCategory.DIAGNOSTIC, None),
     ("bypass_tmin", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, None, EntityCategory.DIAGNOSTIC, None),
     ("bypass_tmax", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, None, EntityCategory.DIAGNOSTIC, None),
+    ("serial_number", None, None, None, EntityCategory.DIAGNOSTIC, None),
+    ("system_name", None, None, None, EntityCategory.DIAGNOSTIC, None),
+    ("installed_components", None, None, None, EntityCategory.DIAGNOSTIC, None),
 ]
 
 
@@ -104,6 +107,17 @@ class PluggitSensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):
         if self._value_map is not None:
             return self._value_map.get(val, f"Unbekannt ({val})")
         return val
+
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._key == "installed_components":
+            return {
+                "components_list": self.coordinator.data.get("installed_components_list", []),
+                "system_id_mask": f"0x{self.coordinator.data.get('components_mask', 0):04X}",
+                "unit_type_code": self.coordinator.data.get("unit_type"),
+            }
+        return None
 
 
 class PluggitWeekProgram11Sensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):

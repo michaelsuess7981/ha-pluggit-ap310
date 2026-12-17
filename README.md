@@ -146,6 +146,28 @@ Der aktuelle Zeitplan aller 7 Tage wird automatisch aus den Registern `40627`–
 
 ---
 
+
+---
+
+## Lovelace-Widget (`pluggit-kwl-card`)
+
+Auf Basis von [michaelsuess7981/pluggit-kwl-card](https://github.com/michaelsuess7981/pluggit-kwl-card) liegt das Widget nun als `www/pluggit-kwl-card/pluggit-kwl-card.js` im Paket bei und bündelt die integrierten Sensoren (Temperaturen T1–T5, Lüfterdrehzahlen, Bypass, Vorheizung, Filter, Luftqualität sowie Systemname, Seriennummer, Betriebsstunden und installierte Komponenten).
+
+1. Kopiere `www/pluggit-kwl-card/pluggit-kwl-card.js` nach `/config/www/pluggit-kwl-card/pluggit-kwl-card.js`.
+2. Registriere die Ressource in Home Assistant unter **Einstellungen → Dashboards → ⋮ → Ressourcen**:
+   * **URL:** `/local/pluggit-kwl-card/pluggit-kwl-card.js`
+   * **Typ:** `JavaScript-Modul`
+3. Füge die Karte in dein Dashboard ein:
+
+```yaml
+type: custom:pluggit-kwl-card
+title: Pluggit Avent AP310
+device_prefix: pluggit_avent_ap310
+show_fans: true
+show_air_quality: true
+show_diagnostics: true
+```
+
 ## Lizenz
 
 Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
