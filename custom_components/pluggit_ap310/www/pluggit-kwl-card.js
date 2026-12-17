@@ -194,9 +194,19 @@ class PluggitKwlCard extends HTMLElement {
     );
 
     // Fallback über window/document falls ShadowRoot-Event abgefangen wird
-    const target = this._hass.panels?.lovelace ? document.querySelector("home-assistant") || window : window;
+    const haMain = document.querySelector("home-assistant");
+    const target = haMain || window;
     if (target && target !== this) {
       target.dispatchEvent(
+        new CustomEvent("hass-more-info", {
+          detail: { entityId },
+          bubbles: true,
+          composed: true
+        })
+      );
+    }
+    if (window !== this && window !== target) {
+      window.dispatchEvent(
         new CustomEvent("hass-more-info", {
           detail: { entityId },
           bubbles: true,
@@ -1232,7 +1242,8 @@ class PluggitKwlCard extends HTMLElement {
 
     this.shadowRoot.getElementById("btn-filter-reset").addEventListener("click", () => {
       this._handleFilterReset();
-  
+    });
+
     this.shadowRoot.querySelectorAll(".clickable-entity[data-entity-key]").forEach((el) => {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1240,7 +1251,6 @@ class PluggitKwlCard extends HTMLElement {
         if (key) this._openMoreInfo(key);
       });
     });
-  });
   }
 
   _update() {

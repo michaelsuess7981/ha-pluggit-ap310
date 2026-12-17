@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.14] - 2026-12-17
+
+### Behoben
+- **Click-Handler für Sensor- und Lüfter-Kacheln (`pluggit-kwl-card.js`):** Die `click`-Listener für `.clickable-entity` waren fälschlicherweise im Callback von `btn-filter-reset` verschachtelt und werden nun direkt beim Initialisieren der Karte registriert.
+
 ## [1.4.13] - 2026-12-17
 
 ### Behoben
