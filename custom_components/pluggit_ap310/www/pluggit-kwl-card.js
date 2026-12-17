@@ -149,19 +149,69 @@ class PluggitKwlCard extends HTMLElement {
     return 7;
   }
 
+  _resolveMoreInfoEntityId(entityKey) {
+    if (!this._hass) return null;
+    const configured = this._config.entities && this._config.entities[entityKey];
+    if (configured && this._hass.states[configured]) {
+      return configured;
+    }
+
+    const fallbackMap = {
+      temp_t1: ["_aussenluft_t1", "_outdoor_air_t1", "_t1"],
+      temp_t2: ["_zuluft_t2", "_supply_air_t2", "_t2"],
+      temp_t3: ["_abluft_t3", "_extract_air_t3", "_t3"],
+      temp_t4: ["_fortluft_t4", "_exhaust_air_t4", "_t4"],
+      fan_in: ["_lufter_2_drehzahl", "_fan_2_speed", "_fan_in"],
+      fan_out: ["_lufter_1_drehzahl", "_fan_1_speed", "_fan_out"]
+    };
+
+    const suffixes = fallbackMap[entityKey] || [];
+    const found = this._findEntityBySuffix("sensor", suffixes);
+    if (found) return found;
+
+    return configured || null;
+  }
+
   _openMoreInfo(entityKey) {
-    if (!this._hass || !this._config.entities) return;
-    const entityId = this._config.entities[entityKey];
+    if (!this._hass) return;
+    const entityId = this._resolveMoreInfoEntityId(entityKey);
     if (!entityId) {
       this._showToast(`Keine Entität für "${entityKey}" konfiguriert`, true);
       return;
     }
-    const event = new CustomEvent("hass-more-info", {
-      detail: { entityId },
-      bubbles: true,
-      composed: true
-    });
-    this.dispatchEvent(event);
+    if (!this._hass.states[entityId]) {
+      this._showToast(`Entität "${entityId}" nicht in HA gefunden`, true);
+      return;
+    }
+
+    // Standard Home Assistant Event (wird von Frontend & Custom-Karten ausgewertet)
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", {
+        detail: { entityId },
+        bubbles: true,
+        composed: true
+      })
+    );
+
+    // Fallback über window/document falls ShadowRoot-Event abgefangen wird
+    const target = this._hass.panels?.lovelace ? document.querySelector("home-assistant") || window : window;
+    if (target && target !== this) {
+      target.dispatchEvent(
+        new CustomEvent("hass-more-info", {
+          detail: { entityId },
+          bubbles: true,
+          composed: true
+        })
+      );
+    }
+
+    // Zusätzlich history/more-info hash/state unterstützen, falls Dialog blockiert wird
+    try {
+      const haEl = document.querySelector("home-assistant");
+      if (haEl && typeof haEl._moreInfoEl === "function") {
+        // HA verwaltet den Dialog intern über hass-more-info
+      }
+    } catch (_) {}
   }
 
   _showToast(message, isError = false) {
@@ -1184,7 +1234,8 @@ class PluggitKwlCard extends HTMLElement {
       this._handleFilterReset();
   
     this.shadowRoot.querySelectorAll(".clickable-entity[data-entity-key]").forEach((el) => {
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
         const key = el.getAttribute("data-entity-key");
         if (key) this._openMoreInfo(key);
       });

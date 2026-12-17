@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.13] - 2026-12-17
+
+### Behoben
+- **More-Info-Dialog für Sensor-Kacheln (`pluggit-kwl-card.js`):** Automatische Entitätserkennung über `hass.states` mit Fallback auf Pluggit-Entitätsnamen sowie Dispatch von `hass-more-info` auf `this` und `home-assistant`/`window`, damit die Sensorübersicht zuverlässig öffnet.
+
 ## [1.4.12] - 2026-12-17
 
 ### Geändert
