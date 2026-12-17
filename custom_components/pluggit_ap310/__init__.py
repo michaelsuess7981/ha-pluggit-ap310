@@ -1,6 +1,10 @@
 """Initialisierung der Pluggit Avent AP310 Integration."""
+import json
+from pathlib import Path
+import logging
 import voluptuous as vol
 
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -17,7 +21,10 @@ from .const import (
 )
 from .coordinator import PluggitCoordinator
 
+_LOGGER = logging.getLogger(__name__)
+
 SERVICE_SET_WEEK_PROGRAM = "set_week_program_day"
+CARD_URL_PATH = f"/{DOMAIN}/pluggit-kwl-card.js"
 
 SERVICE_SCHEMA = vol.Schema(
     {
@@ -32,6 +39,41 @@ SERVICE_SCHEMA = vol.Schema(
 )
 
 
+async def _async_register_frontend_card(hass: HomeAssistant, version: str) -> None:
+    """Registriert den statischen Pfad und das Frontend-Skript automatisch."""
+    card_file = Path(__file__).parent / "www" / "pluggit-kwl-card.js"
+    if not card_file.exists():
+        return
+
+    try:
+        await hass.http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    url_path=CARD_URL_PATH,
+                    path=str(card_file),
+                    cache_headers=False,
+                )
+            ]
+        )
+    except RuntimeError:
+        # Bereits registriert (z. B. nach Reload der Integration)
+        pass
+
+    versioned_url = f"{CARD_URL_PATH}?v={version}"
+    registered_urls = hass.data.setdefault(f"{DOMAIN}_frontend_urls", set())
+    if versioned_url in registered_urls:
+        return
+
+    # Home Assistant Frontend-Modul direkt injizieren (ohne manuelle Ressourcen-Pflege)
+    try:
+        from homeassistant.components.frontend import add_extra_js_url
+
+        add_extra_js_url(hass, versioned_url)
+        registered_urls.add(versioned_url)
+    except Exception as err:
+        _LOGGER.debug("Konnte Frontend-JS nicht direkt registrieren: %s", err)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Richtet Pluggit AP310 über einen Config Entry ein."""
     host = entry.data[CONF_HOST]
@@ -43,6 +85,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    version = str(entry.version)
+    manifest_file = Path(__file__).parent / "manifest.json"
+    if manifest_file.exists():
+        try:
+            manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
+            version = str(manifest_data.get("version", version))
+        except Exception:
+            pass
+
+    await _async_register_frontend_card(hass, version)
 
     if not hass.services.has_service(DOMAIN, SERVICE_SET_WEEK_PROGRAM):
 
