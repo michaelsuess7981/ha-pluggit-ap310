@@ -21,6 +21,7 @@ from .const import (
     REG_FAN1_RPM,
     REG_FAN2_RPM,
     REG_FILTER_DEFAULT,
+    REG_FILTER_DIRT,
     REG_FILTER_REMAIN,
     REG_FW_VERSION,
     REG_HAC_CO2,
@@ -219,6 +220,14 @@ class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Filter, Alarme & Betriebsstunden
                 data["filter_remaining"] = await self._read_u32(REG_FILTER_REMAIN)
                 data["filter_default"] = await self._read_u32(REG_FILTER_DEFAULT)
+                try:
+                    data["filter_dirt"] = await self._read_u32(REG_FILTER_DIRT)
+                except Exception:
+                    if data["filter_default"] and data["filter_default"] > 0:
+                        used = max(0, data["filter_default"] - data["filter_remaining"])
+                        data["filter_dirt"] = min(100, round((used / data["filter_default"]) * 100))
+                    else:
+                        data["filter_dirt"] = None
                 data["active_alarm"] = await self._read_u32(REG_ACTIVE_ALARM)
                 data["work_time"] = await self._read_u32(REG_WORK_TIME)
 

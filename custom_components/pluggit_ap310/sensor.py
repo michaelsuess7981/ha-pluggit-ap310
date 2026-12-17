@@ -37,6 +37,8 @@ SENSOR_DEFINITIONS = [
     ("bypass_state", None, None, None, None, BYPASS_STATES),
     ("preheater_duty", PERCENTAGE, None, SensorStateClass.MEASUREMENT, None, None),
     ("filter_remaining", UnitOfTime.DAYS, SensorDeviceClass.DURATION, None, None, None),
+    ("filter_lifetime", UnitOfTime.DAYS, SensorDeviceClass.DURATION, None, EntityCategory.DIAGNOSTIC, None),
+    ("filter_dirt", PERCENTAGE, None, SensorStateClass.MEASUREMENT, None, None),
     ("active_alarm", None, None, None, None, ALARMS),
     ("rh_sensor", PERCENTAGE, SensorDeviceClass.HUMIDITY, SensorStateClass.MEASUREMENT, None, None),
     ("voc_sensor", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, SensorStateClass.MEASUREMENT, None, None),
@@ -99,7 +101,8 @@ class PluggitSensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):
 
     @property
     def native_value(self):
-        val = self.coordinator.data.get(self._key)
+        data_key = "filter_default" if self._key == "filter_lifetime" else self._key
+        val = self.coordinator.data.get(data_key)
         if val is None:
             return None
         if self._key in ("rh_sensor", "voc_sensor", "co2_sensor") and val == 0:

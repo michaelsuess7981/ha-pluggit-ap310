@@ -13,22 +13,22 @@ console.info(
 );
 
 const DEFAULT_ENTITIES = {
-  fan_out: "sensor.drehzahl_luefter_1_out",
-  fan_in: "sensor.drehzahl_luefter_2_in",
-  temp_t1: "sensor.aussentemperatur_out_t1",
-  temp_t2: "sensor.vorlauftemperatur_in_t2",
-  temp_t3: "sensor.ablufttemperatur_in_t3",
-  temp_t4: "sensor.ablufttemperatur_out_t4",
-  set_mode: "sensor.pluggit_set_status_mode",
-  fan_speed: "sensor.luefterstufe",
-  servo_flow: "sensor.servo_flow",
-  pluggit_mode: "sensor.pluggit_mode",
-  alarm: "sensor.aktiver_alarm",
-  filter_remaining: "sensor.filterwechsel_in",
-  filter_lifetime: "sensor.filter_lebenszeit",
-  filter_dirt: "sensor.filter_verschmutzungsgrad",
-  filter_reset: "sensor.filter_reset",
-  work_hours: "sensor.arbeitzzeit"
+  fan_out: "sensor.pluggit_avent_ap310_lufter_1_drehzahl",
+  fan_in: "sensor.pluggit_avent_ap310_lufter_2_drehzahl",
+  temp_t1: "sensor.pluggit_avent_ap310_aussenluft_t1",
+  temp_t2: "sensor.pluggit_avent_ap310_zuluft_t2",
+  temp_t3: "sensor.pluggit_avent_ap310_abluft_t3",
+  temp_t4: "sensor.pluggit_avent_ap310_fortluft_t4",
+  set_mode: "sensor.pluggit_avent_ap310_betriebsmodus",
+  fan_speed: "sensor.pluggit_avent_ap310_aktuelle_lufterstufe",
+  servo_flow: "sensor.pluggit_avent_ap310_installierte_komponenten",
+  pluggit_mode: "sensor.pluggit_avent_ap310_betriebsmodus",
+  alarm: "sensor.pluggit_avent_ap310_aktiver_alarm",
+  filter_remaining: "sensor.pluggit_avent_ap310_filter_restlaufzeit",
+  filter_lifetime: "sensor.pluggit_avent_ap310_filter_lebenszeit",
+  filter_dirt: "sensor.pluggit_avent_ap310_filter_verschmutzungsgrad",
+  filter_reset: "button.pluggit_avent_ap310_filter_timer_zurucksetzen",
+  work_hours: "sensor.pluggit_avent_ap310_betriebsstunden"
 };
 
 const STATUS_MODES_MAP = {

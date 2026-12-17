@@ -91,6 +91,12 @@
       },
       "installed_components": {
         "name": "Installed components"
+      },
+      "filter_lifetime": {
+        "name": "Filter lifetime"
+      },
+      "filter_dirt": {
+        "name": "Filter dirt level"
       }
     },
     "select": {
