@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/github/license/michaelsuess7981/ha-pluggit-ap310?style=for-the-badge)](LICENSE)
 [![Validate Integration](https://img.shields.io/github/actions/workflow/status/michaelsuess7981/ha-pluggit-ap310/validate.yml?style=for-the-badge&label=Validation)](https://github.com/michaelsuess7981/ha-pluggit-ap310/actions/workflows/validate.yml)
 
-Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnraumlüftungsgeräte (UVC Controller) über **Modbus TCP/IP** – komplett ohne manuelle YAML-Konfiguration.
+Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnraumlüftungsgeräte (UVC Controller) über **Modbus TCP/IP** – inklusive interaktiver Entitäten (`select`, `switch`, `button`), eigener Services sowie integriertem Lovelace-Widget (`pluggit-kwl-card`).
 
 ---
 
@@ -13,6 +13,8 @@ Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnrauml
 
 * **100 % Lokal & ohne Cloud:** Direkte Kommunikation über Port `502` im lokalen Netzwerk.
 * **UI-Einrichtung (Config Flow):** Einfache Konfiguration über die Home Assistant Benutzeroberfläche inkl. automatischem Verbindungstest.
+* **Interaktive Entitäten & Services:** Steuerung über `select`-, `switch`- und `button`-Entitäten sowie über die Services `pluggit_ap310.set_fan_speed`, `pluggit_ap310.set_operating_mode`, `pluggit_ap310.clear_alarm`, `pluggit_ap310.reset_filter` und `pluggit_ap310.set_week_program_day`.
+* **Integrationsgestütztes Lovelace-Widget (`pluggit-kwl-card`):** Nutzt vorrangig die `pluggit_ap310`-Integration und deren Entitäten/Services (inkl. automatischem Modbus-Fallback).
 * **Mehrsprachig:** Vollständige Unterstützung für **Deutsch** und **Englisch**.
 * **Individuelles Wochenprogramm 11:** Freie Programmierung aller 24 Stunden pro Wochentag (Stufen `0`–`4` und `5` = Bedarf/Auto) direkt per Home Assistant Dienst.
 * **Alle Hardware-Register abgedeckt:** Temperaturen, Lüfterdrehzahlen, Betriebsarten, Wochenprogramme, Sondermodi (Bypass, Kamin, Sommer, Nacht, Abwesend), Filterverwaltung, Alarm-Management und optionale Zusatzsensoren (Feuchte, VOC, CO₂).
@@ -62,11 +64,40 @@ Native, lokale Home Assistant Integration für **Pluggit Avent AP310** Wohnrauml
 
 ---
 
-## Individuelles Wochenprogramm 11 programmieren
+## Services & Automatisierungen
+
+### Lüfterstufe setzen (`pluggit_ap310.set_fan_speed`)
+
+```yaml
+action: pluggit_ap310.set_fan_speed
+data:
+  speed: 2
+  auto_manual: true
+```
+
+### Betriebsmodus setzen (`pluggit_ap310.set_operating_mode`)
+
+```yaml
+action: pluggit_ap310.set_operating_mode
+data:
+  mode: demand # manual, demand, week_program, away_on/off, summer_on/off, fireplace_on/off, night_on/off, bypass_on/off
+```
+
+### Alarm quittieren & Filter-Timer zurücksetzen
+
+```yaml
+action: pluggit_ap310.clear_alarm
+```
+
+```yaml
+action: pluggit_ap310.reset_filter
+```
+
+### Individuelles Wochenprogramm 11 programmieren (`pluggit_ap310.set_week_program_day`)
 
 Die Pluggit AP310 bietet 10 feste Wochenprogramme (`Programm 1`–`10`) sowie das frei konfigurierbare **`Programm 11`**. Über den Dienst **`pluggit_ap310.set_week_program_day`** kannst du einzelne Tage oder die komplette Woche per Automation oder über **Entwicklerwerkzeuge → Aktionen (Dienste)** festlegen.
 
-### Zulässige Stundenwerte (24 Werte für 00:00 bis 23:59 Uhr)
+#### Zulässige Stundenwerte (24 Werte für 00:00 bis 23:59 Uhr)
 
 * `0`: Lüfterstufe 0 (Aus/Min)
 * `1`: Lüfterstufe 1
@@ -75,7 +106,7 @@ Die Pluggit AP310 bietet 10 feste Wochenprogramme (`Programm 1`–`10`) sowie da
 * `4`: Lüfterstufe 4 (Max)
 * `5`: Bedarf / Auto (Demand-Steuerung über RH/VOC/CO₂)
 
-### Beispiel: Aktion in Home Assistant aufrufen
+#### Beispiel: Aktion in Home Assistant aufrufen
 
 ```yaml
 action: pluggit_ap310.set_week_program_day
@@ -146,26 +177,13 @@ Der aktuelle Zeitplan aller 7 Tage wird automatisch aus den Registern `40627`–
 
 ---
 
-
----
-
 ## Lovelace-Widget (`pluggit-kwl-card`)
 
-Auf Basis von [michaelsuess7981/pluggit-kwl-card](https://github.com/michaelsuess7981/pluggit-kwl-card) liegt das Widget nun als `www/pluggit-kwl-card/pluggit-kwl-card.js` im Paket bei und bündelt die integrierten Sensoren (Temperaturen T1–T5, Lüfterdrehzahlen, Bypass, Vorheizung, Filter, Luftqualität sowie Systemname, Seriennummer, Betriebsstunden und installierte Komponenten).
-
-1. Kopiere `www/pluggit-kwl-card/pluggit-kwl-card.js` nach `/config/www/pluggit-kwl-card/pluggit-kwl-card.js`.
-2. Registriere die Ressource in Home Assistant unter **Einstellungen → Dashboards → ⋮ → Ressourcen**:
-   * **URL:** `/local/pluggit-kwl-card/pluggit-kwl-card.js`
-   * **Typ:** `JavaScript-Modul`
-3. Füge die Karte in dein Dashboard ein:
+Das Widget (`pluggit-kwl-card.js`) wird bei aktiver Integration automatisch unter `/pluggit_ap310/pluggit-kwl-card.js` registriert und steht zusätzlich unter `www/pluggit-kwl-card/pluggit-kwl-card.js` bereit. Es nutzt vorrangig die Entitäten und Services der `pluggit_ap310`-Integration für Lüfterstufe, Betriebsmodus, Filter-Reset und Alarm-Quittierung (mit automatischem Modbus-Fallback).
 
 ```yaml
 type: custom:pluggit-kwl-card
-title: Pluggit Avent AP310
-device_prefix: pluggit_avent_ap310
-show_fans: true
-show_air_quality: true
-show_diagnostics: true
+title: Pluggit Wohnraumlüftung
 ```
 
 ## Lizenz

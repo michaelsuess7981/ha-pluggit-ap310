@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.6] - 2026-12-17
+
+### Hinzugefügt
+- **Integrations-Services für Steuerung & Wartung:** Neue Services `pluggit_ap310.set_fan_speed`, `pluggit_ap310.set_operating_mode`, `pluggit_ap310.clear_alarm` und `pluggit_ap310.reset_filter` inklusive Übersetzungen in `de.json` und `en.json`.
+- **Interaktive Plattform-Entitäten (`select`, `switch`, `button`):** Wiederherstellung und Aktualisierung der Entitäten für Lüfterstufe, Basis-Betriebsmodus, Wochenprogramm, Sondermodi sowie Filter-Reset, Alarm-Quittierung und Zeitsynchronisation (inkl. Firmware-Version in `DeviceInfo`).
+
+### Geändert
+- **Widget auf Integrationsnutzung umgestellt:** `pluggit-kwl-card.js` verwendet nun vorrangig die `pluggit_ap310`-Services und -Entitäten (`select`, `switch`, `button`) für Lüfterstufe, Betriebsmodus, Filter-Reset und Alarm-Quittierung und fällt bei Bedarf automatisch auf `modbus.write_register` zurück.
+- Einrückung von `_resolve_coordinator` und den Service-Handlern in `__init__.py` korrigiert, sodass die `hassfest`-Syntaxprüfung (`config_schema`) sauber durchläuft.
+
 ## [1.4.0] - 2026-12-17
 
 ### Hinzugefügt
