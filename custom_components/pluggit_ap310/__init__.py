@@ -149,6 +149,18 @@ async def _async_register_frontend_card(hass: HomeAssistant, version: str) -> No
         _LOGGER.debug("Konnte Frontend-JS nicht direkt registrieren: %s", err)
 
 
+def _resolve_coordinator(hass: HomeAssistant, entry_id: str | None) -> PluggitCoordinator:
+    coordinators: dict[str, PluggitCoordinator] = hass.data.get(DOMAIN, {})
+    if not coordinators:
+        raise ServiceValidationError("Keine Pluggit AP310 Integration konfiguriert.")
+    if entry_id:
+        target = coordinators.get(entry_id)
+        if not target:
+            raise ServiceValidationError(f"Unbekannte entry_id: {entry_id}")
+        return target
+    return next(iter(coordinators.values()))
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Richtet Pluggit AP310 über einen Config Entry ein."""
     host = entry.data[CONF_HOST]
@@ -199,17 +211,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 # Wert 10 entspricht Wochenprogramm 11 (0-basiert)
                 await target_coord.async_write_u32(REG_WEEK_PROGRAM, 10)
 
-
-def _resolve_coordinator(hass: HomeAssistant, entry_id: str | None) -> PluggitCoordinator:
-    coordinators: dict[str, PluggitCoordinator] = hass.data.get(DOMAIN, {})
-    if not coordinators:
-        raise ServiceValidationError("Keine Pluggit AP310 Integration konfiguriert.")
-    if entry_id:
-        target = coordinators.get(entry_id)
-        if not target:
-            raise ServiceValidationError(f"Unbekannte entry_id: {entry_id}")
-        return target
-    return next(iter(coordinators.values()))
 
         async def handle_set_fan_speed(call: ServiceCall) -> None:
             target_coord = _resolve_coordinator(hass, call.data.get("entry_id"))
