@@ -1,6 +1,9 @@
 {
   "domain": "pluggit_ap310",
   "name": "Pluggit Avent AP310",
+  "categories": [
+    "climate"
+  ],
   "codeowners": [
     "@michaelsuess7981"
   ],
