@@ -161,6 +161,54 @@ class PluggitKwlCard extends HTMLElement {
     }, 4000);
   }
 
+  _resolveModeState(rawVal) {
+    if (rawVal === null || rawVal === undefined || rawVal === "") {
+      return { code: null, label: "—" };
+    }
+
+    if (typeof rawVal === "number" && !isNaN(rawVal)) {
+      const code = Math.round(rawVal);
+      return {
+        code,
+        label: STATUS_MODES_MAP[code] || `Code ${code}`
+      };
+    }
+
+    const strVal = String(rawVal).trim();
+    const numericMatch = strVal.match(/^(-?\d+)$/);
+    if (numericMatch) {
+      const code = Number(numericMatch[1]);
+      return {
+        code,
+        label: STATUS_MODES_MAP[code] || `Code ${code}`
+      };
+    }
+
+    const norm = strVal.toLowerCase();
+    const aliasToCode = [
+      { code: 0, keys: ["standby", "aus", "off", "idle"] },
+      { code: 1, keys: ["manuell", "manual"] },
+      { code: 2, keys: ["bedarf", "demand"] },
+      { code: 3, keys: ["wochenprogramm", "woche", "week program", "week_program", "schedule"] },
+      { code: 4, keys: ["servo-flow", "servoflow", "servo flow"] },
+      { code: 5, keys: ["abwesend", "abwesenheit", "away"] },
+      { code: 6, keys: ["sommer", "summer"] },
+      { code: 7, keys: ["kamin", "fireplace"] },
+      { code: 8, keys: ["nachtkühlung", "nachtkuehlung", "nachtmodus", "night"] }
+    ];
+
+    for (const entry of aliasToCode) {
+      if (entry.keys.some((k) => norm === k || norm.includes(k))) {
+        const displayLabel = entry.code === 3 && norm === "wochenprogramm"
+          ? "Wochenprogramm"
+          : (STATUS_MODES_MAP[entry.code] || strVal);
+        return { code: entry.code, label: displayLabel };
+      }
+    }
+
+    return { code: null, label: strVal };
+  }
+
   _getVal(key, fallback = null) {
     if (!this._hass || !this._config.entities) return fallback;
     const entityId = this._config.entities[key];
@@ -1128,8 +1176,12 @@ class PluggitKwlCard extends HTMLElement {
       rotorOut.style.setProperty("--rotor-dur", `${rotorOutDur.toFixed(2)}s`);
     }
 
-    const modeCode = typeof pluggitMode === "number" ? pluggitMode : setMode;
-    const modeName = STATUS_MODES_MAP[modeCode] || (modeCode !== null ? `Code ${modeCode}` : "—");
+    const primaryModeRaw = pluggitMode !== null ? pluggitMode : setMode;
+    const secondaryModeRaw = setMode !== null ? setMode : pluggitMode;
+    const resolvedPrimary = this._resolveModeState(primaryModeRaw);
+    const resolvedSecondary = this._resolveModeState(secondaryModeRaw);
+    const modeCode = resolvedPrimary.code !== null ? resolvedPrimary.code : resolvedSecondary.code;
+    const modeName = resolvedPrimary.label !== "—" ? resolvedPrimary.label : resolvedSecondary.label;
     sr.getElementById("badge-mode").textContent = `Modus: ${modeName}`;
     sr.getElementById("label-set-mode").textContent = `Aktiv: ${modeName}`;
 
@@ -1163,7 +1215,7 @@ class PluggitKwlCard extends HTMLElement {
 
     sr.querySelectorAll("#mode-buttons .btn-mode").forEach((btn) => {
       const m = Number(btn.getAttribute("data-mode"));
-      btn.classList.toggle("active", m === Number(modeCode));
+      btn.classList.toggle("active", modeCode !== null && m === Number(modeCode));
     });
 
     const remNum = typeof filterRem === "number" ? filterRem : 0;

@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.7] - 2026-12-17
+
+### Behoben
+- **Betriebsmodus-Anzeige & Markierung im Widget:** Zeichenketten wie `"Wochenprogramm"` oder `"Bedarf (Demand)"` vom Status-Sensor werden jetzt sauber auf den jeweiligen Modus-Code abgebildet, sodass Badge, Statuszeile und Modus-Buttons korrekt dargestellt und markiert werden.
+
 ## [1.4.6] - 2026-12-17
 
 ### Hinzugefügt
