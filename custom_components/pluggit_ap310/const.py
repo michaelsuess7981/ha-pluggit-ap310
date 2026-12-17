@@ -90,6 +90,14 @@ BYPASS_STATES = {
     255: "Geöffnet",
 }
 
+
+FILTER_DIRT_STATES: dict[int, str] = {
+    0: "< 33 %",
+    1: "< 67 %",
+    2: "< 100 %",
+    3: "> 100 % (Filterwechsel fällig)",
+}
+
 ALARMS = {
     0: "Kein Alarm",
     1: "Abluftlüfter Alarm",

@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.11] - 2026-12-17
+
+### Behoben
+- **Fehlende Konstante `FILTER_DIRT_STATES` in `const.py`:** `FILTER_DIRT_STATES` (`0`–`3`) wird in `const.py` bereitgestellt, sodass `sensor.py` sauber importiert werden kann (`ImportError: cannot import name 'FILTER_DIRT_STATES'`).
+
 ## [1.4.10] - 2026-12-17
 
 ### Behoben
