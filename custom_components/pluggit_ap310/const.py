@@ -122,3 +122,43 @@ MODE_BYPASS_START = 0x0080      # 128
 MODE_BYPASS_END = 0x8080        # 32896
 MODE_SUMMER_START = 0x0800      # 2048
 MODE_SUMMER_END = 0x8800        # 34816
+
+# --- Offizielle Register & Bitmasken laut Pluggit UVC Controller Modbus TCP/IP Doku ---
+REG_SYSTEM_ID_COMPONENTS = 610  # 40611 prmSystemIDComponents (UINT32 Read)
+REG_HAC1_COMPONENTS = 244       # 40245 prmRamIdxHac1Components (UINT32 Read)
+
+UNIT_TYPES = {
+    1: "WG200",
+    2: "WG300",
+    3: "WG500",
+    6: "HCC 2",
+    7: "HCC 2ALU",
+}
+
+SYSTEM_ID_COMPONENTS = {
+    0x0001: "FP1 (Bedienteil)",
+    0x0002: "Wochenprogramm",
+    0x0004: "Bypass",
+    0x0008: "LR-Schalter",
+    0x0010: "Internes Vorheizregister",
+    0x0020: "Servo-Flow",
+    0x0040: "Feuchtesensor (RH)",
+    0x0080: "VOC-Sensor",
+    0x0100: "Ext. Override",
+    0x0200: "HAC1-Modul",
+    0x0400: "HRC2-Modul",
+    0x0800: "PC-Tool",
+    0x1000: "Apps",
+    0x2000: "ZigBee",
+    0x4000: "DI1 Override",
+    0x8000: "DI2 Override",
+}
+
+HAC1_COMPONENTS = {
+    0x0001: "HAC1 CO2-Sensor",
+    0x0004: "HAC1 Vorheizregister",
+    0x0008: "HAC1 Vorkühler",
+    0x0010: "HAC1 Nachheizregister",
+    0x0020: "HAC1 Nachkühler",
+    0x0040: "HAC1 Hygrostat",
+}

@@ -33,7 +33,12 @@ from .const import (
     REG_SERIAL_LOW,
     REG_SPEED_LEVEL,
     REG_SYSTEM_ID,
+    HAC1_COMPONENTS,
+    REG_HAC1_COMPONENTS,
+    REG_SYSTEM_ID_COMPONENTS,
     REG_SYSTEM_NAME,
+    SYSTEM_ID_COMPONENTS,
+    UNIT_TYPES,
     REG_TEMP_T1,
     REG_TEMP_T2,
     REG_TEMP_T3,
@@ -49,17 +54,22 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _decode_string_regs(regs: list[int]) -> str | None:
-    """Dekodiert 16-Bit-Register (Big- und Little-Endian-Byte-Order-Fallback) zu einem lesbaren String."""
+    """Dekodiert prmSystemName1-8 (40009-40024) exakt nach Pluggit Modbus-Doku (Kap. 4.2.5)."""
     if not regs:
         return None
-    raw_be = b"".join(r.to_bytes(2, "big") for r in regs)
-    raw_le = b"".join(r.to_bytes(2, "little") for r in regs)
-    for raw in (raw_be, raw_le):
-        cleaned = raw.split(b"\x00", 1)[0].decode("latin-1", errors="ignore").strip()
-        printable = "".join(ch for ch in cleaned if ch.isprintable() and ord(ch) >= 32).strip()
-        if len(printable) >= 2:
-            return printable
-    return None
+    chars = bytearray()
+    for reg in regs:
+        lo = reg & 0xFF
+        hi = (reg >> 8) & 0xFF
+        if lo == 0:
+            break
+        chars.append(lo)
+        if hi == 0:
+            break
+        chars.append(hi)
+    cleaned = bytes(chars).decode("ascii", errors="ignore").strip()
+    printable = "".join(ch for ch in cleaned if ch.isprintable() and ord(ch) >= 32).strip()
+    return printable or None
 
 
 def _decode_uint32(regs: list[int]) -> int:
@@ -173,7 +183,7 @@ class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
                 name_res = await self._client.read_holding_registers(REG_SYSTEM_NAME, count=16)
                 if not name_res.isError():
-                    data["system_name"] = _decode_string_regs(name_res.registers) or f"AP310-{data['serial_number'][-6:]}"
+                    data["system_name"] = _decode_string_regs(name_res.registers)
                 else:
                     data["system_name"] = None
 
@@ -218,26 +228,40 @@ class PluggitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["voc_sensor"] = await self._read_u32(REG_VOC_SENSOR)
                 data["co2_sensor"] = await self._read_u32(REG_HAC_CO2)
 
-                # Installierte Komponenten aus prmSystemID (Maske) + erkannte Module/Sensoren ableiten
-                detected_components: list[str] = ["UVC-Controller", "Wärmetauscher", "Lüfter 1 & 2"]
+                # Installierte Komponenten exakt aus prmSystemID (40003), prmSystemIDComponents (40611) & HAC1 (40245) dekodieren
+                detected_components: list[str] = []
                 comp_mask = data["components_mask"]
-                for bit in range(16):
-                    if comp_mask & (1 << bit):
-                        detected_components.append(f"SystemID-Bit {bit}")
-                if data.get("preheater_duty", 0) > 0:
-                    detected_components.append("Vorheizregister")
-                if data.get("bypass_state") is not None:
-                    detected_components.append("Bypass-Klappe")
-                if data.get("t5_room") is not None:
-                    detected_components.append("Raumfühler T5")
-                if data.get("rh_sensor", 0) > 0:
-                    detected_components.append("Feuchtesensor RH")
-                if data.get("voc_sensor", 0) > 0:
-                    detected_components.append("VOC-Sensor")
-                if data.get("co2_sensor", 0) > 0:
-                    detected_components.append("CO2-Modul HAC1")
+                for bit_mask, label in SYSTEM_ID_COMPONENTS.items():
+                    if comp_mask & bit_mask:
+                        detected_components.append(label)
+
+                try:
+                    sys_comp_ext = await self._read_u32(REG_SYSTEM_ID_COMPONENTS)
+                    ext_mask = sys_comp_ext & 0xFFFF
+                    if ext_mask & 0x0200 and "HAC1-Modul" not in detected_components:
+                        detected_components.append("HAC1-Modul")
+                except Exception:
+                    pass
+
+                hac_mask = 0
+                if "HAC1-Modul" in detected_components:
+                    try:
+                        hac_raw = await self._read_u32(REG_HAC1_COMPONENTS)
+                        hac_mask = hac_raw & 0xFF
+                        for bit_mask, label in HAC1_COMPONENTS.items():
+                            if hac_mask & bit_mask:
+                                detected_components.append(label)
+                    except Exception:
+                        pass
+
+                data["unit_type_name"] = UNIT_TYPES.get(data["unit_type"], f"Unbekannt ({data['unit_type']})")
+                data["hac1_components_mask"] = hac_mask
                 data["installed_components_list"] = list(dict.fromkeys(detected_components))
-                data["installed_components"] = ", ".join(data["installed_components_list"])[:250]
+                data["installed_components"] = (
+                    ", ".join(data["installed_components_list"])[:250]
+                    if data["installed_components_list"]
+                    else "Keine"
+                )
 
                 # Benutzerdefiniertes Wochenprogramm 11 (42 Register = 21x UINT32 in einem Block lesen)
                 wp_res = await self._client.read_holding_registers(626, count=42)

@@ -1,35 +1,49 @@
 /**
- * Pluggit KWL Card (Integrierte Sensor- & System-Ansicht)
- * Basierend auf pluggit-kwl-card (michaelsuess7981/pluggit-kwl-card)
- * Bildet Temperaturen (T1-T5), WRG-Wirkungsgrad, Lüfterdrehzahlen, Filter,
- * Luftqualität (RH/VOC/CO2) sowie Systemname, Seriennummer und installierte Komponenten ab.
+ * Pluggit KWL Card for Home Assistant (HACS / Lovelace Custom Card)
+ * v1.2.0 - Nutzt Pluggit 32-Bit Register-Arrays [wert, 0] (Function Code 0x10)
+ * sowie Write Slave/Unit 255 (mit automatischem Fallback zwischen slave & unit).
  */
 
-const INTEGRATED_CARD_VERSION = "1.4.1";
+const CARD_VERSION = "1.4.0";
 
-const DEFAULT_INTEGRATED_ENTITIES = {
-  temp_t1: "",
-  temp_t2: "",
-  temp_t3: "",
-  temp_t4: "",
-  temp_t5: "",
-  fan_1: "",
-  fan_2: "",
-  fan_speed: "",
-  mode: "",
-  bypass: "",
-  preheater: "",
-  filter_remaining: "",
-  alarm: "",
-  rh_sensor: "",
-  voc_sensor: "",
-  co2_sensor: "",
-  work_hours: "",
-  serial_number: "",
-  system_name: "",
-  installed_components: ""
+console.info(
+  `%c PLUGGIT-KWL-CARD %c v${CARD_VERSION} `,
+  "color: #0b0f17; background: #38bdf8; font-weight: 700;",
+  "color: #38bdf8; background: #1e293b; font-weight: 700;"
+);
+
+const DEFAULT_ENTITIES = {
+  fan_out: "sensor.drehzahl_luefter_1_out",
+  fan_in: "sensor.drehzahl_luefter_2_in",
+  temp_t1: "sensor.aussentemperatur_out_t1",
+  temp_t2: "sensor.vorlauftemperatur_in_t2",
+  temp_t3: "sensor.ablufttemperatur_in_t3",
+  temp_t4: "sensor.ablufttemperatur_out_t4",
+  set_mode: "sensor.pluggit_set_status_mode",
+  fan_speed: "sensor.luefterstufe",
+  servo_flow: "sensor.servo_flow",
+  pluggit_mode: "sensor.pluggit_mode",
+  alarm: "sensor.aktiver_alarm",
+  filter_remaining: "sensor.filterwechsel_in",
+  filter_lifetime: "sensor.filter_lebenszeit",
+  filter_dirt: "sensor.filter_verschmutzungsgrad",
+  filter_reset: "sensor.filter_reset",
+  work_hours: "sensor.arbeitzzeit"
 };
 
+const STATUS_MODES_MAP = {
+  0: "Standby",
+  1: "Manuell",
+  2: "Bedarf (Demand)",
+  3: "Wochenprogramm",
+  4: "Servo-Flow",
+  5: "Abwesend",
+  6: "Sommer",
+  7: "Kamin",
+  8: "Nachtkühlung"
+};
+
+// Vollständiges Alarm-Mapping (Code 0-15) aus Pluggit Modbus Doku Kapitel 4.9 (40517 / Reg 516)
 const ALARM_CODES_MAP = {
   0: "Kein Alarm",
   1: "Abluftventilator-Alarm",
@@ -49,6 +63,15 @@ const ALARM_CODES_MAP = {
   15: "Hochwasser- / Kondensatstand-Alarm"
 };
 
+const WRITE_MODE_BITMASKS = {
+  1: 4,     // Manuell -> Bit 2 (Wert 4 -> [4, 0])
+  2: 2,     // Bedarf -> Bit 1 (Wert 2 -> [2, 0])
+  3: 8,     // Wochenprogramm -> Bit 3 (Wert 8 -> [8, 0])
+  5: 128,   // Abwesend -> Bit 7 (Wert 128 -> [128, 0])
+  6: 2048,  // Sommer -> Bit 11 (Wert 2048 -> [2048, 0])
+  7: 64     // Kamin -> Bit 6 (Wert 64 -> [64, 0])
+};
+
 class PluggitKwlCard extends HTMLElement {
   constructor() {
     super();
@@ -56,6 +79,7 @@ class PluggitKwlCard extends HTMLElement {
     this._config = {};
     this._hass = null;
     this._rendered = false;
+    this._toastTimer = null;
   }
 
   static getConfigElement() {
@@ -64,13 +88,19 @@ class PluggitKwlCard extends HTMLElement {
 
   static getStubConfig() {
     return {
-      title: "Pluggit Avent AP310",
-      device_prefix: "",
-      show_wrg: true,
-      show_fans: true,
-      show_air_quality: true,
-      show_system_info: true,
-      entities: { ...DEFAULT_INTEGRATED_ENTITIES }
+      title: "Pluggit Wohnraumlüftung",
+      modbus_hub: "pluggit",
+      modbus_slave: 255,
+      use_32bit_array: true,
+      reg_fan_speed: 324,
+      reg_set_mode: 168,
+      reg_filter_reset: 558,
+      reg_alarm_clear: 515,
+      use_bitmask_mode: true,
+      auto_manual_on_speed: true,
+      show_servo_flow: false,
+      show_work_hours: true,
+      entities: { ...DEFAULT_ENTITIES }
     };
   }
 
@@ -79,14 +109,20 @@ class PluggitKwlCard extends HTMLElement {
       throw new Error("Ungültige Konfiguration für Pluggit KWL Card");
     }
     this._config = {
-      title: config.title || "Pluggit Avent AP310",
-      device_prefix: config.device_prefix || "",
-      show_wrg: config.show_wrg !== false,
-      show_fans: config.show_fans !== false,
-      show_air_quality: config.show_air_quality !== false,
-      show_system_info: config.show_system_info !== false,
+      title: config.title || "Pluggit Wohnraumlüftung",
+      modbus_hub: config.modbus_hub || "pluggit",
+      modbus_slave: config.modbus_slave !== undefined ? Number(config.modbus_slave) : 255,
+      use_32bit_array: config.use_32bit_array !== false,
+      reg_fan_speed: config.reg_fan_speed !== undefined ? Number(config.reg_fan_speed) : 324,
+      reg_set_mode: config.reg_set_mode !== undefined ? Number(config.reg_set_mode) : 168,
+      reg_filter_reset: config.reg_filter_reset !== undefined ? Number(config.reg_filter_reset) : 558,
+      reg_alarm_clear: config.reg_alarm_clear !== undefined ? Number(config.reg_alarm_clear) : 515,
+      use_bitmask_mode: config.use_bitmask_mode !== false,
+      auto_manual_on_speed: config.auto_manual_on_speed !== false,
+      show_servo_flow: config.show_servo_flow === true,
+      show_work_hours: config.show_work_hours !== false,
       entities: {
-        ...DEFAULT_INTEGRATED_ENTITIES,
+        ...DEFAULT_ENTITIES,
         ...(config.entities || {})
       }
     };
@@ -108,351 +144,885 @@ class PluggitKwlCard extends HTMLElement {
     return 7;
   }
 
-  _resolveEntityId(key, patterns) {
-    const explicit = this._config.entities?.[key];
-    if (explicit && this._hass?.states?.[explicit]) {
-      return explicit;
-    }
-    if (!this._hass) return explicit || null;
-
-    const prefix = (this._config.device_prefix || "").trim().toLowerCase();
-    const allSensorIds = Object.keys(this._hass.states).filter((id) => id.startsWith("sensor."));
-
-    const scopedIds = prefix
-      ? allSensorIds.filter((id) => id.toLowerCase().includes(prefix))
-      : allSensorIds;
-
-    const pool = scopedIds.length > 0 ? scopedIds : allSensorIds;
-    for (const pat of patterns) {
-      const found = pool.find((id) => id.toLowerCase().includes(pat));
-      if (found) return found;
-    }
-    return explicit || null;
+  _showToast(message, isError = false) {
+    if (!this._rendered) return;
+    const toast = this.shadowRoot.getElementById("kwl-toast");
+    if (!toast) return;
+    toast.textContent = message;
+    toast.className = isError ? "toast show error" : "toast show";
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      toast.className = "toast";
+    }, 4000);
   }
 
-  _getStateObj(key, patterns) {
-    const eid = this._resolveEntityId(key, patterns);
-    if (!eid || !this._hass) return null;
-    return this._hass.states[eid] || null;
-  }
-
-  _getNum(key, patterns) {
-    const st = this._getStateObj(key, patterns);
-    if (!st || st.state === "unknown" || st.state === "unavailable") return null;
-    const n = parseFloat(st.state);
-    return Number.isFinite(n) ? n : null;
-  }
-
-  _getText(key, patterns, fallback = "—") {
-    const st = this._getStateObj(key, patterns);
-    if (!st || st.state === "unknown" || st.state === "unavailable" || st.state === "") {
+  _getVal(key, fallback = null) {
+    if (!this._hass || !this._config.entities) return fallback;
+    const entityId = this._config.entities[key];
+    if (!entityId) return fallback;
+    const stateObj = this._hass.states[entityId];
+    if (!stateObj || stateObj.state === "unknown" || stateObj.state === "unavailable") {
       return fallback;
     }
-    if (/^\d+$/.test(st.state) && key === "alarm") {
-      const code = parseInt(st.state, 10);
-      return ALARM_CODES_MAP[code] || `Alarm (${code})`;
+    const num = parseFloat(stateObj.state);
+    return isNaN(num) ? stateObj.state : num;
+  }
+
+  async _writeModbusRegister(address, rawValue) {
+    if (!this._hass) return false;
+    const hub = this._config.modbus_hub || "pluggit";
+    const unitId = Number(this._config.modbus_slave !== undefined ? this._config.modbus_slave : 255);
+    const numVal = Number(rawValue);
+    const payloadValue = this._config.use_32bit_array ? [numVal, 0] : numVal;
+
+    try {
+      await this._hass.callService("modbus", "write_register", {
+        hub: hub,
+        slave: unitId,
+        address: Number(address),
+        value: payloadValue
+      });
+      return true;
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err);
+      if (msg.includes("slave") || msg.includes("unit") || msg.includes("extra keys")) {
+        try {
+          await this._hass.callService("modbus", "write_register", {
+            hub: hub,
+            unit: unitId,
+            address: Number(address),
+            value: payloadValue
+          });
+          return true;
+        } catch (err2) {
+          console.error("Pluggit Modbus Write Error (unit fallback):", err2);
+          this._showToast(`Modbus Fehler (Reg ${address}): ${err2.message || err2}`, true);
+          return false;
+        }
+      }
+      console.error("Pluggit Modbus Write Error:", err);
+      this._showToast(`Modbus Fehler (Reg ${address}): ${msg}`, true);
+      return false;
     }
-    return st.state;
   }
 
-  _getExtraAttrs(key, patterns) {
-    const st = this._getStateObj(key, patterns);
-    return st?.attributes || {};
+  _refreshEntities() {
+    if (!this._hass || !this._config.entities) return;
+    const toUpdate = [
+      this._config.entities.fan_speed,
+      this._config.entities.pluggit_mode,
+      this._config.entities.set_mode,
+      this._config.entities.fan_in,
+      this._config.entities.fan_out
+    ].filter(Boolean);
+
+    if (toUpdate.length > 0) {
+      setTimeout(() => {
+        this._hass.callService("homeassistant", "update_entity", {
+          entity_id: toUpdate
+        }).catch(() => {});
+      }, 700);
+    }
   }
 
-  _calcWrg(t1, t2, t3) {
-    if (t1 === null || t2 === null || t3 === null) return null;
-    const denom = t3 - t1;
-    if (Math.abs(denom) < 2.0) return null;
-    const eff = ((t2 - t1) / denom) * 100;
-    return Math.max(0, Math.min(100, Math.round(eff)));
+  async _handleFanSpeedClick(level) {
+    const regSpeed = this._config.reg_fan_speed;
+    const regMode = this._config.reg_set_mode;
+
+    if (this._config.auto_manual_on_speed) {
+      const manualVal = this._config.use_bitmask_mode ? 4 : 1;
+      await this._writeModbusRegister(regMode, manualVal);
+    }
+
+    const ok = await this._writeModbusRegister(regSpeed, level);
+    if (ok) {
+      const dispVal = this._config.use_32bit_array ? `[${level}, 0]` : level;
+      this._showToast(`Lüfterstufe ${level} gesendet (Reg ${regSpeed}: ${dispVal})`);
+      this._refreshEntities();
+    }
+  }
+
+  async _handleModeClick(uiModeCode) {
+    const regMode = this._config.reg_set_mode;
+    const writeValue = this._config.use_bitmask_mode
+      ? (WRITE_MODE_BITMASKS[uiModeCode] !== undefined ? WRITE_MODE_BITMASKS[uiModeCode] : uiModeCode)
+      : uiModeCode;
+
+    const ok = await this._writeModbusRegister(regMode, writeValue);
+    if (ok) {
+      const label = STATUS_MODES_MAP[uiModeCode] || `Code ${uiModeCode}`;
+      const dispVal = this._config.use_32bit_array ? `[${writeValue}, 0]` : writeValue;
+      this._showToast(`Modus "${label}" gesendet (Reg ${regMode}: ${dispVal})`);
+      this._refreshEntities();
+    }
+  }
+
+  async _handleAlarmClear() {
+    const regClear = this._config.reg_alarm_clear !== undefined ? this._config.reg_alarm_clear : 515;
+    const alarmVal = this._getVal("alarm");
+    const alarmNum = typeof alarmVal === "number" ? Math.round(alarmVal) : 0;
+
+    if (alarmNum <= 0) {
+      this._showToast("Kein aktiver Alarm zum Quittieren vorhanden");
+      return;
+    }
+
+    const alarmText = ALARM_CODES_MAP[alarmNum] || `Alarm #${alarmNum}`;
+    const payloadDisp = this._config.use_32bit_array ? `[${alarmNum}, 0]` : alarmNum;
+
+    if (confirm(`Alarm #${alarmNum} (${alarmText}) wirklich quittieren? (Schreibt ${payloadDisp} auf Modbus Register ${regClear})`)) {
+      const ok = await this._writeModbusRegister(regClear, alarmNum);
+      if (ok) {
+        this._showToast(`Alarm #${alarmNum} quittiert (Reg ${regClear}: ${payloadDisp})`);
+        this._refreshEntities();
+      }
+    }
+  }
+
+  async _handleFilterReset() {
+    const regReset = this._config.reg_filter_reset;
+    if (confirm(`Filter-Timer wirklich zurücksetzen? (Schreibt [1, 0] auf Modbus Register ${regReset})`)) {
+      const ok = await this._writeModbusRegister(regReset, 1);
+      if (ok) {
+        this._showToast(`Filter-Reset ausgeführt (Reg ${regReset}: [1, 0])`);
+        this._refreshEntities();
+      }
+    }
   }
 
   _renderSkeleton() {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          --bg-card: var(--ha-card-background, var(--card-background-color, #111827));
-          --bg-box: var(--secondary-background-color, rgba(255, 255, 255, 0.05));
-          --text-main: var(--primary-text-color, #f3f4f6);
-          --text-muted: var(--secondary-text-color, #9ca3af);
-          --c-t1: #38bdf8;
-          --c-t2: #fb923c;
-          --c-t3: #f87171;
-          --c-t4: #818cf8;
-          --c-ok: #22c55e;
-          --c-warn: #ef4444;
+          display: block;
+          --bg-card: #111318;
+          --bg-panel: #191d26;
+          --bg-panel-hover: #222733;
+          --border-subtle: rgba(255, 255, 255, 0.08);
+          --text-main: #f1f5f9;
+          --text-muted: #94a3b8;
+          --t1-color: #38bdf8;
+          --t2-color: #fb923c;
+          --t3-color: #f87171;
+          --t4-color: #818cf8;
         }
+
         ha-card {
           background: var(--bg-card);
           color: var(--text-main);
-          padding: 16px;
-          border-radius: var(--ha-card-border-radius, 12px);
+          border-radius: 18px;
+          border: 1px solid var(--border-subtle);
+          padding: 18px;
+          font-family: var(--paper-font-body1_-_font-family, system-ui, -apple-system, sans-serif);
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+          overflow: hidden;
+          position: relative;
         }
+
+        .toast {
+          position: absolute;
+          bottom: 14px;
+          left: 50%;
+          transform: translateX(-50%) translateY(20px);
+          background: rgba(15, 23, 42, 0.96);
+          color: #38bdf8;
+          border: 1px solid rgba(56, 189, 248, 0.4);
+          padding: 7px 14px;
+          border-radius: 10px;
+          font-size: 0.78rem;
+          font-weight: 600;
+          opacity: 0;
+          pointer-events: none;
+          transition: all 0.25s ease;
+          z-index: 20;
+          white-space: nowrap;
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .toast.show {
+          opacity: 1;
+          transform: translateX(-50%) translateY(0);
+        }
+
+        .toast.error {
+          color: #fca5a5;
+          border-color: rgba(239, 68, 68, 0.5);
+          background: rgba(69, 10, 10, 0.96);
+        }
+
         .header {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          flex-wrap: wrap;
-          gap: 8px;
           margin-bottom: 14px;
-        }
-        .title {
-          font-size: 1.15rem;
-          font-weight: 700;
-        }
-        .pills {
-          display: flex;
-          gap: 8px;
+          gap: 10px;
           flex-wrap: wrap;
-          align-items: center;
         }
-        .pill {
-          background: var(--bg-box);
+
+        .title {
+          font-size: 1.1rem;
+          font-weight: 700;
+          letter-spacing: -0.01em;
+          color: var(--text-main);
+        }
+
+        .badges {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+
+        .badge {
+          font-size: 0.74rem;
+          font-weight: 600;
           padding: 4px 10px;
           border-radius: 999px;
-          font-size: 0.8rem;
-          font-weight: 600;
+          background: var(--bg-panel);
+          border: 1px solid var(--border-subtle);
+          color: var(--text-muted);
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
         }
-        .pill.alarm-active {
-          background: var(--c-warn);
-          color: #fff;
+
+        .badge.ok {
+          color: #34d399;
+          background: rgba(16, 185, 129, 0.12);
+          border-color: rgba(16, 185, 129, 0.3);
         }
-        .flow-panel {
-          background: var(--bg-box);
-          border-radius: 12px;
-          padding: 12px;
+
+        .badge.alarm {
+          color: #fca5a5;
+          background: rgba(239, 68, 68, 0.18);
+          border-color: rgba(239, 68, 68, 0.45);
+          animation: pulseAlarm 1.5s infinite;
+        }
+
+        .badge.mode {
+          color: #7dd3fc;
+          background: rgba(56, 189, 248, 0.12);
+          border-color: rgba(56, 189, 248, 0.25);
+        }
+
+        @keyframes pulseAlarm {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.65; }
+        }
+
+        .exchanger-box {
+          background: radial-gradient(circle at 50% 50%, #1c2230 0%, #13161e 100%);
+          border: 1px solid var(--border-subtle);
+          border-radius: 14px;
+          padding: 10px;
+          margin-bottom: 14px;
+          position: relative;
+        }
+
+        svg.kwl-svg {
+          width: 100%;
+          height: auto;
+          display: block;
+          max-height: 245px;
+        }
+
+        .flow-line {
+          fill: none;
+          stroke-width: 7;
+          stroke-linecap: round;
+          opacity: 0.28;
+        }
+
+        .flow-dash {
+          fill: none;
+          stroke-width: 3;
+          stroke-linecap: round;
+          stroke-dasharray: 8 14;
+          animation: dashMove var(--flow-dur, 2s) linear infinite;
+        }
+
+        .flow-paused .flow-dash,
+        .flow-paused .particle {
+          animation-play-state: paused;
+          opacity: 0.15;
+        }
+
+        @keyframes dashMove {
+          to { stroke-dashoffset: -44; }
+        }
+
+        .rotor-spin {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: spinRotor var(--rotor-dur, 1.5s) linear infinite;
+        }
+
+        .rotor-stopped {
+          animation-play-state: paused;
+        }
+
+        @keyframes spinRotor {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+
+        .temp-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 8px;
           margin-bottom: 14px;
         }
-        .flow-grid {
-          display: grid;
-          grid-template-columns: 1fr auto 1fr;
-          gap: 12px;
-          align-items: center;
+
+        @media (max-width: 520px) {
+          .temp-grid { grid-template-columns: repeat(2, 1fr); }
         }
-        .stream-col {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .stream-item {
-          padding: 8px 10px;
-          border-radius: 8px;
-          background: rgba(0, 0, 0, 0.18);
-          border-left: 4px solid var(--c-t1);
-        }
-        .stream-item.t1 { border-left-color: var(--c-t1); }
-        .stream-item.t2 { border-left-color: var(--c-t2); }
-        .stream-item.t3 { border-left-color: var(--c-t3); }
-        .stream-item.t4 { border-left-color: var(--c-t4); }
-        .stream-name {
-          font-size: 0.76rem;
-          color: var(--text-muted);
-        }
-        .stream-val {
-          font-size: 1.05rem;
-          font-weight: 700;
-          margin-top: 2px;
-        }
-        .core-box {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          min-width: 110px;
-          padding: 12px;
+
+        .temp-card {
+          background: var(--bg-panel);
+          border: 1px solid var(--border-subtle);
           border-radius: 12px;
-          background: rgba(56, 189, 248, 0.12);
-          border: 1px solid rgba(56, 189, 248, 0.35);
+          padding: 9px 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+
+        .temp-label {
+          font-size: 0.7rem;
+          font-weight: 600;
+          color: var(--text-muted);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        .temp-val {
+          font-size: 1.15rem;
+          font-weight: 700;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          display: inline-block;
+        }
+
+        .metrics-row {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 8px;
+          margin-bottom: 14px;
+        }
+
+        .metric-box {
+          background: var(--bg-panel);
+          border: 1px solid var(--border-subtle);
+          border-radius: 12px;
+          padding: 9px 11px;
+        }
+
+        .metric-title {
+          font-size: 0.69rem;
+          color: var(--text-muted);
+          margin-bottom: 3px;
+        }
+
+        .metric-value {
+          font-size: 0.98rem;
+          font-weight: 700;
+          color: var(--text-main);
+          font-variant-numeric: tabular-nums;
+        }
+
+        .control-section {
+          background: var(--bg-panel);
+          border: 1px solid var(--border-subtle);
+          border-radius: 12px;
+          padding: 11px 12px;
+          margin-bottom: 10px;
+        }
+
+        .section-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 0.76rem;
+          font-weight: 600;
+          color: var(--text-muted);
+          margin-bottom: 8px;
+        }
+
+        .speed-buttons {
+          display: grid;
+          grid-template-columns: repeat(5, 1fr);
+          gap: 6px;
+        }
+
+        .btn {
+          background: #12151d;
+          color: var(--text-main);
+          border: 1px solid var(--border-subtle);
+          border-radius: 9px;
+          padding: 8px 4px;
+          font-size: 0.82rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.16s ease;
           text-align: center;
         }
-        .core-title {
-          font-size: 0.75rem;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: var(--text-muted);
+
+        .btn:hover {
+          background: var(--bg-panel-hover);
+          border-color: rgba(255, 255, 255, 0.2);
         }
-        .core-val {
-          font-size: 1.25rem;
-          font-weight: 800;
-          margin-top: 4px;
+
+        .btn:active {
+          transform: scale(0.96);
         }
-        .section-title {
-          font-size: 0.8rem;
+
+        .btn.active {
+          background: linear-gradient(135deg, #0284c7, #38bdf8);
+          color: #08101c;
+          border-color: #7dd3fc;
           font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-          color: var(--text-muted);
-          margin: 14px 0 8px;
+          box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
         }
-        .tiles {
+
+        .mode-buttons {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-          gap: 10px;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 6px;
         }
-        .tile {
-          background: var(--bg-box);
-          border-radius: 10px;
-          padding: 10px 12px;
+
+        @media (max-width: 460px) {
+          .mode-buttons { grid-template-columns: repeat(2, 1fr); }
         }
-        .tile-label {
-          font-size: 0.76rem;
-          color: var(--text-muted);
+
+        .btn-mode.active {
+          background: linear-gradient(135deg, #ea580c, #fb923c);
+          color: #130902;
+          border-color: #fdba74;
+          box-shadow: 0 0 12px rgba(251, 146, 60, 0.35);
         }
-        .tile-value {
-          font-size: 1rem;
-          font-weight: 700;
-          margin-top: 3px;
-          word-break: break-word;
+
+        .filter-bar-wrap {
+          width: 100%;
+          height: 8px;
+          background: #0f1218;
+          border-radius: 999px;
+          overflow: hidden;
+          margin: 6px 0 8px 0;
+          border: 1px solid var(--border-subtle);
         }
-        .sys-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-          gap: 8px;
+
+        .filter-bar-fill {
+          height: 100%;
+          background: linear-gradient(90deg, #10b981, #34d399);
+          border-radius: 999px;
+          transition: width 0.4s ease;
         }
-        .sys-item {
-          background: var(--bg-box);
-          border-radius: 8px;
-          padding: 8px 10px;
-        }
-        .sys-k {
+
+        .filter-footer {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
           font-size: 0.74rem;
           color: var(--text-muted);
+          gap: 8px;
+          flex-wrap: wrap;
         }
-        .sys-v {
-          font-size: 0.9rem;
+
+        .btn-alarm-clear {
+          background: rgba(239, 68, 68, 0.22);
+          color: #fecaca;
+          border: 1px solid rgba(248, 113, 113, 0.55);
+          border-radius: 999px;
+          padding: 3px 10px;
+          font-size: 0.72rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.15s ease;
+          display: none;
+          align-items: center;
+          gap: 4px;
+        }
+
+        .btn-alarm-clear:hover {
+          background: rgba(239, 68, 68, 0.38);
+          color: #ffffff;
+        }
+
+        .btn-alarm-clear.visible {
+          display: inline-flex;
+        }
+
+        .btn-reset {
+          background: rgba(239, 68, 68, 0.14);
+          color: #fca5a5;
+          border: 1px solid rgba(239, 68, 68, 0.3);
+          border-radius: 7px;
+          padding: 4px 10px;
+          font-size: 0.72rem;
           font-weight: 600;
-          margin-top: 2px;
-          word-break: break-word;
+          cursor: pointer;
+          transition: background 0.15s;
         }
-        @media (max-width: 600px) {
-          .flow-grid {
-            grid-template-columns: 1fr;
-          }
+
+        .btn-reset:hover {
+          background: rgba(239, 68, 68, 0.28);
         }
       </style>
-      <ha-card id="card-root"></ha-card>
+
+      <ha-card>
+        <div class="toast" id="kwl-toast"></div>
+
+        <div class="header">
+          <span class="title" id="card-title">Pluggit Wohnraumlüftung</span>
+          <div class="badges">
+            <span class="badge mode" id="badge-mode">Modus: —</span>
+            <span class="badge" id="badge-servo" style="display:none;">Servo: —</span>
+            <span class="badge ok" id="badge-alarm">OK</span>
+            <button class="btn-alarm-clear" id="btn-alarm-clear" title="Aktiven Alarm quittieren (Register 515 / 40515)">Quittieren</button>
+          </div>
+        </div>
+
+        <div class="exchanger-box" id="exchanger-box">
+          <svg class="kwl-svg" viewBox="0 0 560 230" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="grad-fresh" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="50%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#fb923c" />
+              </linearGradient>
+              <linearGradient id="grad-exhaust" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#f87171" />
+                <stop offset="50%" stop-color="#f87171" />
+                <stop offset="100%" stop-color="#818cf8" />
+              </linearGradient>
+              <radialGradient id="core-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fb923c" stop-opacity="0.24" />
+                <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.10" />
+                <stop offset="100%" stop-color="#191d26" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+
+            <circle cx="280" cy="115" r="95" fill="url(#core-glow)" />
+
+            <path id="path-supply" d="M 35 48 L 195 48 L 365 182 L 525 182" class="flow-line" stroke="url(#grad-fresh)" />
+            <path d="M 35 48 L 195 48 L 365 182 L 525 182" class="flow-dash" stroke="url(#grad-fresh)" />
+
+            <path id="path-extract" d="M 525 48 L 365 48 L 195 182 L 35 182" class="flow-line" stroke="url(#grad-exhaust)" />
+            <path d="M 525 48 L 365 48 L 195 182 L 35 182" class="flow-dash" stroke="url(#grad-exhaust)" />
+
+            <circle r="4" fill="#38bdf8" class="particle">
+              <animateMotion dur="2.6s" repeatCount="indefinite" path="M 35 48 L 195 48 L 365 182 L 525 182" />
+            </circle>
+            <circle r="4" fill="#fb923c" class="particle">
+              <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path="M 35 48 L 195 48 L 365 182 L 525 182" />
+            </circle>
+
+            <circle r="4" fill="#f87171" class="particle">
+              <animateMotion dur="2.6s" repeatCount="indefinite" path="M 525 48 L 365 48 L 195 182 L 35 182" />
+            </circle>
+            <circle r="4" fill="#818cf8" class="particle">
+              <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path="M 525 48 L 365 48 L 195 182 L 35 182" />
+            </circle>
+
+            <g transform="translate(280, 115)">
+              <polygon points="0,-54 54,0 0,54 -54,0" fill="#181d27" stroke="#475569" stroke-width="2.5" />
+              <line x1="-27" y1="-27" x2="27" y2="27" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.55" />
+              <line x1="-14" y1="-40" x2="40" y2="14" stroke="#fb923c" stroke-width="1.5" stroke-opacity="0.55" />
+              <line x1="-40" y1="-14" x2="14" y2="40" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.55" />
+              <line x1="27" y1="-27" x2="-27" y2="27" stroke="#f87171" stroke-width="1.5" stroke-opacity="0.55" />
+              <line x1="14" y1="-40" x2="-40" y2="14" stroke="#818cf8" stroke-width="1.5" stroke-opacity="0.55" />
+              <line x1="40" y1="-14" x2="-14" y2="40" stroke="#f87171" stroke-width="1.5" stroke-opacity="0.55" />
+              <rect x="-24" y="-11" width="48" height="22" rx="6" fill="#0f131a" stroke="rgba(255,255,255,0.15)" />
+              <text id="svg-wrg" x="0" y="4" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">--%</text>
+            </g>
+
+            <g transform="translate(432, 182)">
+              <circle r="19" fill="#131720" stroke="#fb923c" stroke-width="2" />
+              <g id="rotor-in" class="rotor-spin">
+                <path d="M0,-14 C5,-6 5,-2 0,0 C-5,-2 -5,-6 0,-14 Z" fill="#fb923c" />
+                <path d="M14,0 C6,5 2,5 0,0 C2,-5 6,-5 14,0 Z" fill="#fb923c" />
+                <path d="M0,14 C-5,6 -5,2 0,0 C5,2 5,6 0,14 Z" fill="#fb923c" />
+                <path d="M-14,0 C-6,-5 -2,-5 0,0 C-2,5 -6,5 -14,0 Z" fill="#fb923c" />
+              </g>
+              <circle r="3.5" fill="#f8fafc" />
+              <text x="0" y="31" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600" id="svg-fan-in">IN: -- rpm</text>
+            </g>
+
+            <g transform="translate(128, 182)">
+              <circle r="19" fill="#131720" stroke="#818cf8" stroke-width="2" />
+              <g id="rotor-out" class="rotor-spin">
+                <path d="M0,-14 C5,-6 5,-2 0,0 C-5,-2 -5,-6 0,-14 Z" fill="#818cf8" />
+                <path d="M14,0 C6,5 2,5 0,0 C2,-5 6,-5 14,0 Z" fill="#818cf8" />
+                <path d="M0,14 C-5,6 -5,2 0,0 C5,2 5,6 0,14 Z" fill="#818cf8" />
+                <path d="M-14,0 C-6,-5 -2,-5 0,0 C-2,5 -6,5 -14,0 Z" fill="#818cf8" />
+              </g>
+              <circle r="3.5" fill="#f8fafc" />
+              <text x="0" y="31" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600" id="svg-fan-out">OUT: -- rpm</text>
+            </g>
+
+            <g transform="translate(18, 14)">
+              <rect width="108" height="26" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" />
+              <text id="svg-t1" x="54" y="17" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">T1: -- °C</text>
+            </g>
+
+            <g transform="translate(434, 14)">
+              <rect width="108" height="26" rx="7" fill="#1f1216" stroke="#f87171" stroke-width="1.2" />
+              <text id="svg-t3" x="54" y="17" text-anchor="middle" fill="#f87171" font-size="11.5" font-weight="700">T3: -- °C</text>
+            </g>
+
+            <g transform="translate(18, 196)">
+              <rect width="84" height="24" rx="7" fill="#151629" stroke="#818cf8" stroke-width="1.2" />
+              <text id="svg-t4" x="42" y="16" text-anchor="middle" fill="#818cf8" font-size="11" font-weight="700">T4: -- °C</text>
+            </g>
+
+            <g transform="translate(458, 196)">
+              <rect width="84" height="24" rx="7" fill="#21160d" stroke="#fb923c" stroke-width="1.2" />
+              <text id="svg-t2" x="42" y="16" text-anchor="middle" fill="#fb923c" font-size="11" font-weight="700">T2: -- °C</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="temp-grid">
+          <div class="temp-card">
+            <div class="temp-label"><span>Außen (T1)</span><span class="dot" style="background:var(--t1-color)"></span></div>
+            <div class="temp-val" style="color:var(--t1-color)" id="val-t1">-- °C</div>
+          </div>
+          <div class="temp-card">
+            <div class="temp-label"><span>Zuluft (T2)</span><span class="dot" style="background:var(--t2-color)"></span></div>
+            <div class="temp-val" style="color:var(--t2-color)" id="val-t2">-- °C</div>
+          </div>
+          <div class="temp-card">
+            <div class="temp-label"><span>Abluft (T3)</span><span class="dot" style="background:var(--t3-color)"></span></div>
+            <div class="temp-val" style="color:var(--t3-color)" id="val-t3">-- °C</div>
+          </div>
+          <div class="temp-card">
+            <div class="temp-label"><span>Fortluft (T4)</span><span class="dot" style="background:var(--t4-color)"></span></div>
+            <div class="temp-val" style="color:var(--t4-color)" id="val-t4">-- °C</div>
+          </div>
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric-box">
+            <div class="metric-title">Lüfter 2 (Zuluft IN)</div>
+            <div class="metric-value" id="val-fan-in">-- rpm</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-title">Lüfter 1 (Fortluft OUT)</div>
+            <div class="metric-value" id="val-fan-out">-- rpm</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-title">Wärmerückgewinnung</div>
+            <div class="metric-value" id="val-wrg">-- %</div>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <div class="section-header">
+            <span id="header-speed-reg">Lüfterstufe (Register 324)</span>
+            <span id="label-speed">Stufe: —</span>
+          </div>
+          <div class="speed-buttons" id="speed-buttons">
+            <button class="btn" data-speed="0">Aus</button>
+            <button class="btn" data-speed="1">1</button>
+            <button class="btn" data-speed="2">2</button>
+            <button class="btn" data-speed="3">3</button>
+            <button class="btn" data-speed="4">4</button>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <div class="section-header">
+            <span id="header-mode-reg">Betriebsmodus (Register 168)</span>
+            <span id="label-set-mode">Aktiv: —</span>
+          </div>
+          <div class="mode-buttons" id="mode-buttons">
+            <button class="btn btn-mode" data-mode="1">Manuell</button>
+            <button class="btn btn-mode" data-mode="2">Bedarf</button>
+            <button class="btn btn-mode" data-mode="3">Woche</button>
+            <button class="btn btn-mode" data-mode="5">Abwesend</button>
+          </div>
+        </div>
+
+        <div class="control-section" style="margin-bottom: 0;">
+          <div class="section-header">
+            <span>Filterstatus (<span id="val-filter-days">--</span> / <span id="val-filter-life">--</span> Tage)</span>
+            <span id="val-filter-dirt">Status: --</span>
+          </div>
+          <div class="filter-bar-wrap">
+            <div class="filter-bar-fill" id="filter-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="filter-footer">
+            <span id="val-work-hours">Betriebszeit: -- h</span>
+            <button class="btn-reset" id="btn-filter-reset">Filter Reset</button>
+          </div>
+        </div>
+      </ha-card>
     `;
+
+    this.shadowRoot.querySelectorAll("#speed-buttons .btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const level = Number(btn.getAttribute("data-speed"));
+        this._handleFanSpeedClick(level);
+      });
+    });
+
+    this.shadowRoot.querySelectorAll("#mode-buttons .btn-mode").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = Number(btn.getAttribute("data-mode"));
+        this._handleModeClick(mode);
+      });
+    });
+
+    this.shadowRoot.getElementById("btn-alarm-clear").addEventListener("click", () => {
+      this._handleAlarmClear();
+    });
+
+    this.shadowRoot.getElementById("btn-filter-reset").addEventListener("click", () => {
+      this._handleFilterReset();
+    });
   }
 
   _update() {
     if (!this._rendered || !this._hass) return;
-    const root = this.shadowRoot.getElementById("card-root");
-    if (!root) return;
+    const sr = this.shadowRoot;
 
-    const cfg = this._config;
+    sr.getElementById("card-title").textContent = this._config.title;
+    sr.getElementById("header-speed-reg").textContent = `Lüfterstufe (Register ${this._config.reg_fan_speed})`;
+    sr.getElementById("header-mode-reg").textContent = `Betriebsmodus (Register ${this._config.reg_set_mode})`;
+    sr.getElementById("btn-filter-reset").textContent = `Filter Reset (Reg ${this._config.reg_filter_reset})`;
 
-    const t1 = this._getNum("temp_t1", ["aussenluft_t1", "outdoor_temperature_t1", "t1_outdoor"]);
-    const t2 = this._getNum("temp_t2", ["zuluft_t2", "supply_temperature_t2", "t2_supply"]);
-    const t3 = this._getNum("temp_t3", ["abluft_t3", "extract_temperature_t3", "t3_extract"]);
-    const t4 = this._getNum("temp_t4", ["fortluft_t4", "exhaust_temperature_t4", "t4_exhaust"]);
-    const t5 = this._getNum("temp_t5", ["raumtemperatur_t5", "room_temperature_t5", "t5_room"]);
+    const t1 = this._getVal("temp_t1");
+    const t2 = this._getVal("temp_t2");
+    const t3 = this._getVal("temp_t3");
+    const t4 = this._getVal("temp_t4");
+    const fanOut = this._getVal("fan_out");
+    const fanIn = this._getVal("fan_in");
+    const speed = this._getVal("fan_speed");
+    const pluggitMode = this._getVal("pluggit_mode");
+    const setMode = this._getVal("set_mode");
+    const servoFlow = this._getVal("servo_flow");
+    const alarm = this._getVal("alarm");
+    const filterRem = this._getVal("filter_remaining");
+    const filterLife = this._getVal("filter_lifetime", 180);
+    const filterDirt = this._getVal("filter_dirt");
+    const workHours = this._getVal("work_hours");
 
-    const modeStr = this._getText("mode", ["betriebsmodus", "operation_mode", "bl_state"]);
-    const speedStr = this._getText("fan_speed", ["aktuelle_lufterstufe", "current_fan_step", "speed_level"]);
-    const alarmStr = this._getText("alarm", ["aktiver_alarm", "active_alarm"], "Kein Alarm");
-    const bypassStr = this._getText("bypass", ["bypass_status", "bypass_state"]);
-    const preheaterNum = this._getNum("preheater", ["vorheizregister", "preheater_duty"]);
-    const filterNum = this._getNum("filter_remaining", ["filter_restlaufzeit", "filter_remaining"]);
+    const fmtTemp = (v) => (typeof v === "number" ? `${v.toFixed(1)} °C` : "-- °C");
+    sr.getElementById("val-t1").textContent = fmtTemp(t1);
+    sr.getElementById("val-t2").textContent = fmtTemp(t2);
+    sr.getElementById("val-t3").textContent = fmtTemp(t3);
+    sr.getElementById("val-t4").textContent = fmtTemp(t4);
 
-    const fan1Num = this._getNum("fan_1", ["lufter_1_drehzahl", "fan_1_speed", "fan1_rpm"]);
-    const fan2Num = this._getNum("fan_2", ["lufter_2_drehzahl", "fan_2_speed", "fan2_rpm"]);
+    sr.getElementById("svg-t1").textContent = typeof t1 === "number" ? `T1: ${t1.toFixed(1)}°C` : "T1: --°C";
+    sr.getElementById("svg-t2").textContent = typeof t2 === "number" ? `T2: ${t2.toFixed(1)}°C` : "T2: --°C";
+    sr.getElementById("svg-t3").textContent = typeof t3 === "number" ? `T3: ${t3.toFixed(1)}°C` : "T3: --°C";
+    sr.getElementById("svg-t4").textContent = typeof t4 === "number" ? `T4: ${t4.toFixed(1)}°C` : "T4: --°C";
 
-    const rhNum = this._getNum("rh_sensor", ["luftfeuchtigkeit", "extract_humidity", "rh_sensor"]);
-    const vocNum = this._getNum("voc_sensor", ["voc_luftqualitat", "voc_air_quality", "voc_sensor"]);
-    const co2Num = this._getNum("co2_sensor", ["co2_gehalt", "co2_level", "co2_sensor"]);
+    let wrgText = "-- %";
+    if (typeof t1 === "number" && typeof t2 === "number" && typeof t3 === "number" && Math.abs(t3 - t1) > 1.5) {
+      const eff = Math.max(0, Math.min(100, Math.round(((t2 - t1) / (t3 - t1)) * 100)));
+      wrgText = `${eff} %`;
+    }
+    sr.getElementById("val-wrg").textContent = wrgText;
+    sr.getElementById("svg-wrg").textContent = wrgText.replace(" ", "");
 
-    const workHoursNum = this._getNum("work_hours", ["betriebsstunden", "operating_hours", "work_time"]);
-    const serialStr = this._getText("serial_number", ["seriennummer", "serial_number"]);
-    const systemNameStr = this._getText("system_name", ["systemname", "system_name"]);
-    const compsStr = this._getText("installed_components", ["installierte_komponenten", "installed_components"]);
-    const compAttrs = this._getExtraAttrs("installed_components", ["installierte_komponenten", "installed_components"]);
+    const fanInNum = typeof fanIn === "number" ? Math.round(fanIn) : null;
+    const fanOutNum = typeof fanOut === "number" ? Math.round(fanOut) : null;
+    sr.getElementById("val-fan-in").textContent = fanInNum !== null ? `${fanInNum} rpm` : "-- rpm";
+    sr.getElementById("val-fan-out").textContent = fanOutNum !== null ? `${fanOutNum} rpm` : "-- rpm";
+    sr.getElementById("svg-fan-in").textContent = fanInNum !== null ? `IN: ${fanInNum} rpm` : "IN: -- rpm";
+    sr.getElementById("svg-fan-out").textContent = fanOutNum !== null ? `OUT: ${fanOutNum} rpm` : "OUT: -- rpm";
 
-    const wrg = cfg.show_wrg ? this._calcWrg(t1, t2, t3) : null;
-    const isAlarm = alarmStr !== "Kein Alarm" && alarmStr !== "—";
+    const exchangerBox = sr.getElementById("exchanger-box");
+    const rotorIn = sr.getElementById("rotor-in");
+    const rotorOut = sr.getElementById("rotor-out");
 
-    const fmtTemp = (v) => (v === null ? "—" : `${v.toFixed(1)} °C`);
-    const fmtNum = (v, unit = "") => (v === null ? "—" : `${v}${unit ? ` ${unit}` : ""}`);
+    const activeSpeed = typeof speed === "number" ? speed : (fanInNum > 0 || fanOutNum > 0 ? 2 : 0);
+    if (activeSpeed === 0 && (!fanInNum || fanInNum === 0)) {
+      exchangerBox.classList.add("flow-paused");
+      rotorIn.classList.add("rotor-stopped");
+      rotorOut.classList.add("rotor-stopped");
+    } else {
+      exchangerBox.classList.remove("flow-paused");
+      rotorIn.classList.remove("rotor-stopped");
+      rotorOut.classList.remove("rotor-stopped");
+      const flowDur = Math.max(0.7, 3.2 - activeSpeed * 0.55);
+      exchangerBox.style.setProperty("--flow-dur", `${flowDur.toFixed(2)}s`);
+      const rotorInDur = fanInNum > 0 ? Math.max(0.25, 1600 / fanInNum) : 1.2;
+      const rotorOutDur = fanOutNum > 0 ? Math.max(0.25, 1600 / fanOutNum) : 1.2;
+      rotorIn.style.setProperty("--rotor-dur", `${rotorInDur.toFixed(2)}s`);
+      rotorOut.style.setProperty("--rotor-dur", `${rotorOutDur.toFixed(2)}s`);
+    }
 
-    root.innerHTML = `
-      <div class="header">
-        <div class="title">${cfg.title}</div>
-        <div class="pills">
-          <span class="pill">Modus: ${modeStr}</span>
-          <span class="pill">Stufe: ${speedStr}</span>
-          <span class="pill ${isAlarm ? "alarm-active" : ""}">Alarm: ${alarmStr}</span>
-        </div>
-      </div>
+    const modeCode = typeof pluggitMode === "number" ? pluggitMode : setMode;
+    const modeName = STATUS_MODES_MAP[modeCode] || (modeCode !== null ? `Code ${modeCode}` : "—");
+    sr.getElementById("badge-mode").textContent = `Modus: ${modeName}`;
+    sr.getElementById("label-set-mode").textContent = `Aktiv: ${modeName}`;
 
-      <div class="flow-panel">
-        <div class="flow-grid">
-          <div class="stream-col">
-            <div class="stream-item t1">
-              <div class="stream-name">Außenluft (T1)</div>
-              <div class="stream-val">${fmtTemp(t1)}</div>
-            </div>
-            <div class="stream-item t4">
-              <div class="stream-name">Fortluft (T4)</div>
-              <div class="stream-val">${fmtTemp(t4)}</div>
-            </div>
-          </div>
+    const servoBadge = sr.getElementById("badge-servo");
+    if (this._config.show_servo_flow && servoFlow !== null) {
+      servoBadge.style.display = "inline-flex";
+      servoBadge.textContent = `Servo Flow: ${servoFlow}`;
+    } else {
+      servoBadge.style.display = "none";
+    }
 
-          <div class="core-box">
-            <div class="core-title">${wrg !== null ? "WRG-Grad" : "Bypass"}</div>
-            <div class="core-val">${wrg !== null ? `${wrg} %` : bypassStr}</div>
-          </div>
+    const alarmBadge = sr.getElementById("badge-alarm");
+    const clearBtn = sr.getElementById("btn-alarm-clear");
+    const alarmNum = typeof alarm === "number" ? Math.round(alarm) : 0;
+    if (alarmNum > 0) {
+      const alarmText = ALARM_CODES_MAP[alarmNum] || `Unbekannter Alarm`;
+      alarmBadge.className = "badge alarm";
+      alarmBadge.textContent = `Alarm #${alarmNum}: ${alarmText}`;
+      clearBtn.classList.add("visible");
+      clearBtn.title = `Alarm #${alarmNum} quittieren (Register ${this._config.reg_alarm_clear})`;
+    } else {
+      alarmBadge.className = "badge ok";
+      alarmBadge.textContent = ALARM_CODES_MAP[0];
+      clearBtn.classList.remove("visible");
+    }
 
-          <div class="stream-col">
-            <div class="stream-item t3">
-              <div class="stream-name">Abluft (T3)</div>
-              <div class="stream-val">${fmtTemp(t3)}</div>
-            </div>
-            <div class="stream-item t2">
-              <div class="stream-name">Zuluft (T2)</div>
-              <div class="stream-val">${fmtTemp(t2)}</div>
-            </div>
-          </div>
-        </div>
-      </div>
+    sr.getElementById("label-speed").textContent = typeof speed === "number" ? `Stufe: ${speed}` : "Stufe: —";
+    sr.querySelectorAll("#speed-buttons .btn").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.getAttribute("data-speed")) === Number(speed));
+    });
 
-      <div class="tiles">
-        ${t5 !== null ? `<div class="tile"><div class="tile-label">Raumtemperatur (T5)</div><div class="tile-value">${fmtTemp(t5)}</div></div>` : ""}
-        <div class="tile"><div class="tile-label">Bypass-Klappe</div><div class="tile-value">${bypassStr}</div></div>
-        <div class="tile"><div class="tile-label">Vorheizregister</div><div class="tile-value">${fmtNum(preheaterNum, "%")}</div></div>
-        <div class="tile"><div class="tile-label">Filter Restlaufzeit</div><div class="tile-value">${fmtNum(filterNum, "d")}</div></div>
-      </div>
+    sr.querySelectorAll("#mode-buttons .btn-mode").forEach((btn) => {
+      const m = Number(btn.getAttribute("data-mode"));
+      btn.classList.toggle("active", m === Number(modeCode));
+    });
 
-      ${cfg.show_fans ? `
-        <div class="section-title">Lüfterdrehzahlen</div>
-        <div class="tiles">
-          <div class="tile"><div class="tile-label">Lüfter 1</div><div class="tile-value">${fmtNum(fan1Num, "rpm")}</div></div>
-          <div class="tile"><div class="tile-label">Lüfter 2</div><div class="tile-value">${fmtNum(fan2Num, "rpm")}</div></div>
-        </div>
-      ` : ""}
+    const remNum = typeof filterRem === "number" ? filterRem : 0;
+    const lifeNum = typeof filterLife === "number" && filterLife > 0 ? filterLife : 180;
+    const pct = Math.max(0, Math.min(100, Math.round((remNum / lifeNum) * 100)));
 
-      ${cfg.show_air_quality ? `
-        <div class="section-title">Luftqualität</div>
-        <div class="tiles">
-          <div class="tile"><div class="tile-label">Luftfeuchte (RH)</div><div class="tile-value">${fmtNum(rhNum, "%")}</div></div>
-          <div class="tile"><div class="tile-label">VOC</div><div class="tile-value">${fmtNum(vocNum, "ppm")}</div></div>
-          <div class="tile"><div class="tile-label">CO₂ (HAC1)</div><div class="tile-value">${fmtNum(co2Num, "ppm")}</div></div>
-        </div>
-      ` : ""}
+    sr.getElementById("val-filter-days").textContent = typeof filterRem === "number" ? filterRem : "--";
+    sr.getElementById("val-filter-life").textContent = typeof filterLife === "number" ? filterLife : "--";
+    sr.getElementById("val-filter-dirt").textContent = filterDirt !== null ? `Statuscode: ${filterDirt}` : "Status: --";
 
-      ${cfg.show_system_info ? `
-        <div class="section-title">System & Installierte Komponenten</div>
-        <div class="sys-grid">
-          <div class="sys-item"><div class="sys-k">Systemname</div><div class="sys-v">${systemNameStr}</div></div>
-          <div class="sys-item"><div class="sys-k">Seriennummer</div><div class="sys-v">${serialStr}</div></div>
-          <div class="sys-item"><div class="sys-k">Betriebsstunden</div><div class="sys-v">${fmtNum(workHoursNum, "h")}</div></div>
-          <div class="sys-item">
-            <div class="sys-k">Installierte Komponenten</div>
-            <div class="sys-v">${compsStr}</div>
-            ${compAttrs.system_id_mask ? `<div class="sys-k" style="margin-top:4px;">Maske: ${compAttrs.system_id_mask}</div>` : ""}
-          </div>
-        </div>
-      ` : ""}
-    `;
+    const fillEl = sr.getElementById("filter-bar-fill");
+    fillEl.style.width = `${pct}%`;
+    if (pct < 15) {
+      fillEl.style.background = "linear-gradient(90deg, #ef4444, #f87171)";
+    } else if (pct < 35) {
+      fillEl.style.background = "linear-gradient(90deg, #f59e0b, #fbbf24)";
+    } else {
+      fillEl.style.background = "linear-gradient(90deg, #10b981, #34d399)";
+    }
+
+    const workEl = sr.getElementById("val-work-hours");
+    if (this._config.show_work_hours) {
+      workEl.style.display = "inline";
+      workEl.textContent = typeof workHours === "number" ? `Betriebszeit: ${Math.round(workHours)} h` : "Betriebszeit: -- h";
+    } else {
+      workEl.style.display = "none";
+    }
   }
 }
 
@@ -460,98 +1030,219 @@ class PluggitKwlCardEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._config = PluggitKwlCard.getStubConfig();
+    this._config = {};
+    this._hass = null;
   }
 
   setConfig(config) {
     this._config = {
-      ...PluggitKwlCard.getStubConfig(),
+      title: "Pluggit Wohnraumlüftung",
+      modbus_hub: "pluggit",
+      modbus_slave: 255,
+      use_32bit_array: true,
+      reg_fan_speed: 324,
+      reg_set_mode: 168,
+      reg_filter_reset: 558,
+      reg_alarm_clear: 515,
+      use_bitmask_mode: true,
+      auto_manual_on_speed: true,
+      show_servo_flow: false,
+      show_work_hours: true,
       ...config,
       entities: {
-        ...DEFAULT_INTEGRATED_ENTITIES,
-        ...(config?.entities || {})
+        ...DEFAULT_ENTITIES,
+        ...(config.entities || {})
       }
     };
     this._render();
   }
 
-  _emit() {
-    this.dispatchEvent(new CustomEvent("config-changed", {
+  set hass(hass) {
+    this._hass = hass;
+  }
+
+  _fireConfigChanged() {
+    const event = new CustomEvent("config-changed", {
       detail: { config: this._config },
       bubbles: true,
       composed: true
-    }));
+    });
+    this.dispatchEvent(event);
   }
 
   _render() {
-    const fields = [
-      ["temp_t1", "Außenluft T1"],
-      ["temp_t2", "Zuluft T2"],
-      ["temp_t3", "Abluft T3"],
-      ["temp_t4", "Fortluft T4"],
-      ["temp_t5", "Raumtemperatur T5"],
-      ["fan_1", "Lüfter 1 Drehzahl"],
-      ["fan_2", "Lüfter 2 Drehzahl"],
-      ["fan_speed", "Aktuelle Lüfterstufe"],
-      ["mode", "Betriebsmodus"],
-      ["bypass", "Bypass Status"],
-      ["preheater", "Vorheizregister Leistung"],
-      ["filter_remaining", "Filter Restlaufzeit"],
-      ["alarm", "Aktiver Alarm"],
-      ["rh_sensor", "Luftfeuchtigkeit RH"],
-      ["voc_sensor", "VOC Luftqualität"],
-      ["co2_sensor", "CO2 Gehalt (HAC1)"],
-      ["work_hours", "Betriebsstunden"],
-      ["serial_number", "Seriennummer"],
-      ["system_name", "Systemname"],
-      ["installed_components", "Installierte Komponenten"]
+    const entityFields = [
+      { key: "temp_t1", label: "Außentemperatur T1 (Reg 133)" },
+      { key: "temp_t2", label: "Vorlauf/Zuluft T2 (Reg 135)" },
+      { key: "temp_t3", label: "Abluft In T3 (Reg 137)" },
+      { key: "temp_t4", label: "Fortluft Out T4 (Reg 139)" },
+      { key: "fan_out", label: "Drehzahl Lüfter 1 Out (Reg 101)" },
+      { key: "fan_in", label: "Drehzahl Lüfter 2 In (Reg 103)" },
+      { key: "fan_speed", label: "Lüfterstufe (Reg 324)" },
+      { key: "pluggit_mode", label: "Pluggit Mode Status (Reg 472)" },
+      { key: "set_mode", label: "Set Status Mode (Reg 168)" },
+      { key: "servo_flow", label: "Servo Flow (Reg 424)" },
+      { key: "alarm", label: "Aktiver Alarm (Reg 516)" },
+      { key: "filter_remaining", label: "Filterwechsel in Tagen (Reg 554)" },
+      { key: "filter_lifetime", label: "Filter Lebenszeit (Reg 556)" },
+      { key: "filter_dirt", label: "Filter Verschmutzungsgrad (Reg 612)" },
+      { key: "filter_reset", label: "Filter Reset (Reg 558)" },
+      { key: "work_hours", label: "Arbeitszeit in h (Reg 624)" }
     ];
 
     this.shadowRoot.innerHTML = `
       <style>
-        .wrap { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; font-family: system-ui, sans-serif; }
-        .row { display: flex; flex-direction: column; gap: 3px; }
-        .chk { display: flex; align-items: center; justify-content: space-between; font-size: 0.85rem; }
-        label { font-size: 0.78rem; opacity: 0.8; }
-        input[type="text"] { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #555); background: transparent; color: inherit; }
-        .sec { font-weight: 700; font-size: 0.88rem; margin-top: 8px; border-bottom: 1px solid var(--divider-color, #444); padding-bottom: 3px; }
+        .editor-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 11px;
+          padding: 8px 0;
+          font-family: system-ui, sans-serif;
+        }
+        .group-title {
+          font-weight: 700;
+          font-size: 0.9rem;
+          margin-top: 6px;
+          padding-bottom: 4px;
+          border-bottom: 1px solid var(--divider-color, #333);
+        }
+        .row {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .row-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 8px;
+        }
+        .row-inline {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        label {
+          font-size: 0.78rem;
+          color: var(--secondary-text-color, #aaa);
+        }
+        input[type="text"], input[type="number"] {
+          padding: 7px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--divider-color, #444);
+          background: var(--card-background-color, #1c1f26);
+          color: var(--primary-text-color, #fff);
+          font-size: 0.84rem;
+          width: 100%;
+          box-sizing: border-box;
+        }
       </style>
-      <div class="wrap">
-        <div class="row"><label>Titel</label><input id="f-title" type="text" value="${this._config.title || ""}" /></div>
-        <div class="row"><label>Geräte-Filter / Prefix (optional)</label><input id="f-prefix" type="text" value="${this._config.device_prefix || ""}" /></div>
-        <div class="chk"><label>WRG-Wirkungsgrad anzeigen</label><input id="f-wrg" type="checkbox" ${this._config.show_wrg !== false ? "checked" : ""} /></div>
-        <div class="chk"><label>Lüfterdrehzahlen anzeigen</label><input id="f-fans" type="checkbox" ${this._config.show_fans !== false ? "checked" : ""} /></div>
-        <div class="chk"><label>Luftqualität (RH/VOC/CO2) anzeigen</label><input id="f-aq" type="checkbox" ${this._config.show_air_quality !== false ? "checked" : ""} /></div>
-        <div class="chk"><label>System & Installierte Komponenten anzeigen</label><input id="f-sys" type="checkbox" ${this._config.show_system_info !== false ? "checked" : ""} /></div>
-        <div class="sec">Optionale Entity-ID Überschreibungen (leer = Auto-Erkennung)</div>
-        ${fields.map(([k, lbl]) => `
-          <div class="row"><label>${lbl}</label><input data-ek="${k}" type="text" value="${this._config.entities?.[k] || ""}" /></div>
-        `).join("")}
+      <div class="editor-wrap">
+        <div class="group-title">Allgemeine Einstellungen & Modbus</div>
+        <div class="row">
+          <label>Kartentitel</label>
+          <input type="text" id="cfg-title" value="${this._config.title || ""}" />
+        </div>
+        <div class="row">
+          <label>Modbus Hub Name (aus configuration.yaml)</label>
+          <input type="text" id="cfg-hub" value="${this._config.modbus_hub || "pluggit"}" />
+        </div>
+        <div class="row">
+          <label>Modbus Write Unit / Slave ID (Standard bei Pluggit: 255)</label>
+          <input type="number" id="cfg-slave" value="${this._config.modbus_slave !== undefined ? this._config.modbus_slave : 255}" />
+        </div>
+
+        <div class="group-title">Schreib-Register & Protokoll (Pluggit 32-Bit)</div>
+        <div class="row-grid">
+          <div class="row">
+            <label>Reg. Lüfterstufe</label>
+            <input type="number" id="cfg-reg-speed" value="${this._config.reg_fan_speed}" />
+          </div>
+          <div class="row">
+            <label>Reg. Modus</label>
+            <input type="number" id="cfg-reg-mode" value="${this._config.reg_set_mode}" />
+          </div>
+          <div class="row">
+            <label>Reg. Filter Reset</label>
+            <input type="number" id="cfg-reg-reset" value="${this._config.reg_filter_reset}" />
+          </div>
+        </div>
+        <div class="row">
+          <label>Reg. Alarm Quittieren (prmSetAlarmNum, Standard: 515 / 40515)</label>
+          <input type="number" id="cfg-reg-alarm-clear" value="${this._config.reg_alarm_clear !== undefined ? this._config.reg_alarm_clear : 515}" />
+        </div>
+        <div class="row-inline">
+          <label>Als 32-Bit Array [wert, 0] senden (Function Code 0x10)</label>
+          <input type="checkbox" id="cfg-32bit" ${this._config.use_32bit_array !== false ? "checked" : ""} />
+        </div>
+        <div class="row-inline">
+          <label>Pluggit Bitmasken für Modus nutzen ([4,0]=Manuell, [2,0]=Bedarf, [8,0]=Woche, [128,0]=Abw.)</label>
+          <input type="checkbox" id="cfg-bitmask" ${this._config.use_bitmask_mode !== false ? "checked" : ""} />
+        </div>
+        <div class="row-inline">
+          <label>Vor Lüfterstufe automatisch in Manuellen Modus ([4, 0]) wechseln</label>
+          <input type="checkbox" id="cfg-automan" ${this._config.auto_manual_on_speed !== false ? "checked" : ""} />
+        </div>
+        <div class="row-inline">
+          <label>Servo Flow im Header anzeigen (Reg 424)</label>
+          <input type="checkbox" id="cfg-servo" ${this._config.show_servo_flow ? "checked" : ""} />
+        </div>
+        <div class="row-inline">
+          <label>Betriebsstunden anzeigen (Reg 624)</label>
+          <input type="checkbox" id="cfg-hours" ${this._config.show_work_hours ? "checked" : ""} />
+        </div>
+
+        <div class="group-title">Messpunkte (Entity-IDs individuell anpassen)</div>
+        ${entityFields
+          .map(
+            (f) => `
+          <div class="row">
+            <label>${f.label}</label>
+            <input type="text" data-entity-key="${f.key}" value="${this._config.entities[f.key] || ""}" />
+          </div>
+        `
+          )
+          .join("")}
       </div>
     `;
 
-    this.shadowRoot.getElementById("f-title").addEventListener("input", (e) => {
-      this._config = { ...this._config, title: e.target.value };
-      this._emit();
-    });
-    this.shadowRoot.getElementById("f-prefix").addEventListener("input", (e) => {
-      this._config = { ...this._config, device_prefix: e.target.value };
-      this._emit();
-    });
-    for (const [id, prop] of [["f-wrg", "show_wrg"], ["f-fans", "show_fans"], ["f-aq", "show_air_quality"], ["f-sys", "show_system_info"]]) {
-      this.shadowRoot.getElementById(id).addEventListener("change", (e) => {
-        this._config = { ...this._config, [prop]: e.target.checked };
-        this._emit();
+    const bindVal = (id, key, isNum = false) => {
+      this.shadowRoot.getElementById(id).addEventListener("input", (e) => {
+        this._config = { ...this._config, [key]: isNum ? Number(e.target.value) : e.target.value };
+        this._fireConfigChanged();
       });
-    }
-    this.shadowRoot.querySelectorAll("input[data-ek]").forEach((inp) => {
+    };
+    const bindChk = (id, key) => {
+      this.shadowRoot.getElementById(id).addEventListener("change", (e) => {
+        this._config = { ...this._config, [key]: e.target.checked };
+        this._fireConfigChanged();
+      });
+    };
+
+    bindVal("cfg-title", "title");
+    bindVal("cfg-hub", "modbus_hub");
+    bindVal("cfg-slave", "modbus_slave", true);
+    bindVal("cfg-reg-speed", "reg_fan_speed", true);
+    bindVal("cfg-reg-mode", "reg_set_mode", true);
+    bindVal("cfg-reg-reset", "reg_filter_reset", true);
+    bindVal("cfg-reg-alarm-clear", "reg_alarm_clear", true);
+    bindChk("cfg-32bit", "use_32bit_array");
+    bindChk("cfg-bitmask", "use_bitmask_mode");
+    bindChk("cfg-automan", "auto_manual_on_speed");
+    bindChk("cfg-servo", "show_servo_flow");
+    bindChk("cfg-hours", "show_work_hours");
+
+    this.shadowRoot.querySelectorAll("input[data-entity-key]").forEach((inp) => {
       inp.addEventListener("input", (e) => {
-        const key = e.target.getAttribute("data-ek");
+        const k = e.target.getAttribute("data-entity-key");
         this._config = {
           ...this._config,
-          entities: { ...this._config.entities, [key]: e.target.value }
+          entities: {
+            ...this._config.entities,
+            [k]: e.target.value
+          }
         };
-        this._emit();
+        this._fireConfigChanged();
       });
     });
   }
@@ -559,10 +1250,11 @@ class PluggitKwlCardEditor extends HTMLElement {
 
 customElements.define("pluggit-kwl-card", PluggitKwlCard);
 customElements.define("pluggit-kwl-card-editor", PluggitKwlCardEditor);
+
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "pluggit-kwl-card",
   name: "Pluggit KWL Card",
-  description: "Sensoren- & System-Widget für Pluggit Avent AP310 (basierend auf pluggit-kwl-card).",
+  description: "Animiertes Dashboard-Widget für Pluggit Wohnraumlüftungsgeräte (Modbus TCP, Unit 255 & 32-Bit Arrays).",
   preview: true
 });

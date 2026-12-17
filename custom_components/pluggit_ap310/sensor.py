@@ -116,6 +116,8 @@ class PluggitSensor(CoordinatorEntity[PluggitCoordinator], SensorEntity):
                 "components_list": self.coordinator.data.get("installed_components_list", []),
                 "system_id_mask": f"0x{self.coordinator.data.get('components_mask', 0):04X}",
                 "unit_type_code": self.coordinator.data.get("unit_type"),
+                "unit_type_name": self.coordinator.data.get("unit_type_name"),
+                "hac1_components_mask": f"0x{self.coordinator.data.get('hac1_components_mask', 0):02X}",
             }
         return None
 
