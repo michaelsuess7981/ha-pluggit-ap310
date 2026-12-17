@@ -149,6 +149,21 @@ class PluggitKwlCard extends HTMLElement {
     return 7;
   }
 
+  _openMoreInfo(entityKey) {
+    if (!this._hass || !this._config.entities) return;
+    const entityId = this._config.entities[entityKey];
+    if (!entityId) {
+      this._showToast(`Keine Entität für "${entityKey}" konfiguriert`, true);
+      return;
+    }
+    const event = new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true
+    });
+    this.dispatchEvent(event);
+  }
+
   _showToast(message, isError = false) {
     if (!this._rendered) return;
     const toast = this.shadowRoot.getElementById("kwl-toast");
@@ -767,6 +782,57 @@ class PluggitKwlCard extends HTMLElement {
           font-variant-numeric: tabular-nums;
         }
 
+        .clickable-entity {
+          cursor: pointer;
+          transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+        }
+
+        .clickable-entity:hover {
+          background: var(--bg-panel-hover);
+          border-color: rgba(56, 189, 248, 0.35);
+          transform: translateY(-1px);
+        }
+
+        .clickable-entity:active {
+          transform: scale(0.98);
+        }
+
+        .dirt-pill {
+          display: inline-flex;
+          align-items: center;
+          padding: 2px 9px;
+          border-radius: 999px;
+          font-size: 0.72rem;
+          font-weight: 700;
+          border: 1px solid transparent;
+          line-height: 1.3;
+        }
+
+        .dirt-ok {
+          color: #34d399;
+          background: rgba(16, 185, 129, 0.15);
+          border-color: rgba(16, 185, 129, 0.38);
+        }
+
+        .dirt-warn {
+          color: #fbbf24;
+          background: rgba(245, 158, 11, 0.16);
+          border-color: rgba(245, 158, 11, 0.42);
+        }
+
+        .dirt-alert {
+          color: #fca5a5;
+          background: rgba(239, 68, 68, 0.2);
+          border-color: rgba(239, 68, 68, 0.48);
+          animation: pulseAlarm 1.5s infinite;
+        }
+
+        .dirt-neutral {
+          color: var(--text-muted);
+          background: rgba(148, 163, 184, 0.12);
+          border-color: rgba(148, 163, 184, 0.25);
+        }
+
         .control-section {
           background: var(--bg-panel);
           border: 1px solid var(--border-subtle);
@@ -1020,30 +1086,30 @@ class PluggitKwlCard extends HTMLElement {
         </div>
 
         <div class="temp-grid">
-          <div class="temp-card">
+          <div class="temp-card clickable-entity" data-entity-key="temp_t1" title="Sensorübersicht öffnen">
             <div class="temp-label"><span>Außen (T1)</span><span class="dot" style="background:var(--t1-color)"></span></div>
             <div class="temp-val" style="color:var(--t1-color)" id="val-t1">-- °C</div>
           </div>
-          <div class="temp-card">
+          <div class="temp-card clickable-entity" data-entity-key="temp_t2" title="Sensorübersicht öffnen">
             <div class="temp-label"><span>Zuluft (T2)</span><span class="dot" style="background:var(--t2-color)"></span></div>
             <div class="temp-val" style="color:var(--t2-color)" id="val-t2">-- °C</div>
           </div>
-          <div class="temp-card">
+          <div class="temp-card clickable-entity" data-entity-key="temp_t3" title="Sensorübersicht öffnen">
             <div class="temp-label"><span>Abluft (T3)</span><span class="dot" style="background:var(--t3-color)"></span></div>
             <div class="temp-val" style="color:var(--t3-color)" id="val-t3">-- °C</div>
           </div>
-          <div class="temp-card">
+          <div class="temp-card clickable-entity" data-entity-key="temp_t4" title="Sensorübersicht öffnen">
             <div class="temp-label"><span>Fortluft (T4)</span><span class="dot" style="background:var(--t4-color)"></span></div>
             <div class="temp-val" style="color:var(--t4-color)" id="val-t4">-- °C</div>
           </div>
         </div>
 
         <div class="metrics-row">
-          <div class="metric-box">
+          <div class="metric-box clickable-entity" data-entity-key="fan_in" title="Sensorübersicht öffnen">
             <div class="metric-title">Lüfter 2 (Zuluft IN)</div>
             <div class="metric-value" id="val-fan-in">-- rpm</div>
           </div>
-          <div class="metric-box">
+          <div class="metric-box clickable-entity" data-entity-key="fan_out" title="Sensorübersicht öffnen">
             <div class="metric-title">Lüfter 1 (Fortluft OUT)</div>
             <div class="metric-value" id="val-fan-out">-- rpm</div>
           </div>
@@ -1116,7 +1182,14 @@ class PluggitKwlCard extends HTMLElement {
 
     this.shadowRoot.getElementById("btn-filter-reset").addEventListener("click", () => {
       this._handleFilterReset();
+  
+    this.shadowRoot.querySelectorAll(".clickable-entity[data-entity-key]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const key = el.getAttribute("data-entity-key");
+        if (key) this._openMoreInfo(key);
+      });
     });
+  });
   }
 
   _update() {
@@ -1246,7 +1319,23 @@ class PluggitKwlCard extends HTMLElement {
 
     sr.getElementById("val-filter-days").textContent = typeof filterRem === "number" ? filterRem : "--";
     sr.getElementById("val-filter-life").textContent = typeof filterLife === "number" ? filterLife : "--";
-    sr.getElementById("val-filter-dirt").textContent = this._formatFilterDirt(filterDirt);
+    const dirtEl = sr.getElementById("val-filter-dirt");
+    dirtEl.textContent = this._formatFilterDirt(filterDirt);
+    let dirtClass = "dirt-pill dirt-neutral";
+    const dirtNum = Number(filterDirt);
+    const dirtStr = String(filterDirt ?? "").toLowerCase();
+    if (!isNaN(dirtNum) && Number.isInteger(dirtNum)) {
+      if (dirtNum === 0) dirtClass = "dirt-pill dirt-ok";
+      else if (dirtNum === 1 || dirtNum === 2) dirtClass = "dirt-pill dirt-warn";
+      else if (dirtNum >= 3) dirtClass = "dirt-pill dirt-alert";
+    } else if (dirtStr.includes("< 33") || dirtStr.includes("<33") || dirtStr.includes("code 0")) {
+      dirtClass = "dirt-pill dirt-ok";
+    } else if (dirtStr.includes("< 67") || dirtStr.includes("<67") || dirtStr.includes("< 100") || dirtStr.includes("<100") || dirtStr.includes("code 1") || dirtStr.includes("code 2")) {
+      dirtClass = "dirt-pill dirt-warn";
+    } else if (dirtStr.includes("> 100") || dirtStr.includes(">100") || dirtStr.includes("fällig") || dirtStr.includes("code 3")) {
+      dirtClass = "dirt-pill dirt-alert";
+    }
+    dirtEl.className = dirtClass;
 
     const fillEl = sr.getElementById("filter-bar-fill");
     fillEl.style.width = `${pct}%`;

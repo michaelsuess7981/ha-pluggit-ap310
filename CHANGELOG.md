@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der **Pluggit Avent AP310** Home Assistant Int
 
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und dieses Projekt folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.12] - 2026-12-17
+
+### Geändert
+- **Verschmutzungsgrad farbig hervorgehoben (`pluggit-kwl-card.js`):** Der Status des Verschmutzungsgrads (`< 33 %`, `< 67 %` / `< 100 %`, `> 100 %`) wird analog zur Alarmanzeige farbig hinterlegt (grün / gelb / pulsierend rot).
+- **Klickbare Sensor-Kacheln (`T1`–`T4` & `Lüfter 1`/`2`):** Klick auf die Temperaturkarten (`T1`–`T4`) sowie die Lüfterkacheln (`Lüfter 2 IN` / `Lüfter 1 OUT`) öffnet nun per Standardaktion (`hass-more-info`) die jeweilige Sensorübersicht.
+
 ## [1.4.11] - 2026-12-17
 
 ### Behoben
