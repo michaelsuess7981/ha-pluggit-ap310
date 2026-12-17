@@ -958,7 +958,7 @@ class PluggitKwlCard extends HTMLElement {
             <span class="badge mode" id="badge-mode">Modus: —</span>
             <span class="badge" id="badge-servo" style="display:none;">Servo: —</span>
             <span class="badge ok" id="badge-alarm">OK</span>
-            <button class="btn-alarm-clear" id="btn-alarm-clear" title="Aktiven Alarm quittieren (Register 515 / 40515)">Quittieren</button>
+            <button class="btn-alarm-clear" id="btn-alarm-clear" title="Aktiven Alarm quittieren">Quittieren</button>
           </div>
         </div>
 
@@ -1098,7 +1098,7 @@ class PluggitKwlCard extends HTMLElement {
 
         <div class="control-section">
           <div class="section-header">
-            <span id="header-speed-reg">Lüfterstufe (Register 324)</span>
+            <span id="header-speed-reg">Lüfterstufe (Pluggit Integration)</span>
             <span id="label-speed">Stufe: —</span>
           </div>
           <div class="speed-buttons" id="speed-buttons">
@@ -1112,7 +1112,7 @@ class PluggitKwlCard extends HTMLElement {
 
         <div class="control-section">
           <div class="section-header">
-            <span id="header-mode-reg">Betriebsmodus (Register 168)</span>
+            <span id="header-mode-reg">Betriebsmodus (Pluggit Integration)</span>
             <span id="label-set-mode">Aktiv: —</span>
           </div>
           <div class="mode-buttons" id="mode-buttons">
